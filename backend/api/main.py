@@ -2,6 +2,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio.retry import Retry
 from redis.backoff import ExponentialBackoff
 from redis import exceptions as redis_errors
@@ -38,6 +39,9 @@ def redis_args() -> dict:
 
 
 app = FastAPI(title="HPO assistant", lifespan=lifespan)
+# the hosted frontend calls the API from another domain; locally the Vite proxy makes this unnecessary
+if origins := os.environ.get("CORS_ORIGINS"):
+    app.add_middleware(CORSMiddleware, allow_origins=origins.split(","), allow_methods=["*"], allow_headers=["*"])
 app.include_router(documents_router)
 app.include_router(cases_router)
 
