@@ -110,7 +110,7 @@ export const explanations = (overrides: Partial<Explanations> = {}): Explanation
 });
 
 const step = (id: string, key: string, status: Step['status'], extra: Partial<Step> = {}): SseEvent =>
-  ({ event: 'step', data: { id, parent_id: null, kind: key === 'todo' ? 'todo' : key.startsWith('tool:') ? 'tool' : 'node', key, status, label: null, params: null, summary: null, ...extra } });
+  ({ event: 'step', data: { id, parent_id: null, kind: key === 'todo' ? 'todo' : key.startsWith('tool:') ? 'tool' : 'node', key, status, label: null, params: null, ...extra } });
 
 /** First message: description -> findings for review. */
 export const descriptionTurn: SseEvent[] = [
@@ -118,11 +118,11 @@ export const descriptionTurn: SseEvent[] = [
   step('call-1', 'tool:analyze_findings', 'running', { params: {} }),
   step('n-extract', 'extract', 'running', { parent_id: 'call-1' }),
   step('n-split', 'split', 'running', { parent_id: 'call-1' }),
-  step('n-split', 'split', 'done', { parent_id: 'call-1', summary: { items: 3 } }),
+  step('n-split', 'split', 'done', { parent_id: 'call-1' }),
   step('n-choose', 'choose_terms', 'running', { parent_id: 'call-1' }),
   step('n-choose', 'choose_terms', 'done', { parent_id: 'call-1' }),
   step('n-check', 'check_choices', 'running', { parent_id: 'call-1' }),
-  step('n-check', 'check_choices', 'done', { parent_id: 'call-1', summary: { mapped: 2, ambiguous: 0, unmapped: 1 } }),
+  step('n-check', 'check_choices', 'done', { parent_id: 'call-1' }),
   step('n-extract', 'extract', 'done', { parent_id: 'call-1' }),
   { event: 'review', data: { findings: findingViews } },
 ];
@@ -145,7 +145,7 @@ export const SUMMARY_PARTS = ['Có ba gợi ý. ', 'Hạng 1 là ', 'OMIM:190685
 
 /** "Tiếp tục": edits applied, ranking, supervisor summary. */
 export const continueTurn = (view: CaseView = caseView()): SseEvent[] => [
-  step('call-1', 'tool:analyze_findings', 'done', { summary: { findings: 3, suggestions: 3 } }),
+  step('call-1', 'tool:analyze_findings', 'done'),
   { event: 'artifact', data: { kind: 'findings', data: view.findings } },
   { event: 'artifact', data: { kind: 'ranking', data: view.ranking ?? ranking } },
   ...SUMMARY_PARTS.map((delta): SseEvent => ({ event: 'text', data: { message_id: 'm-sum', delta } })),
@@ -163,7 +163,7 @@ export const chatTurn: SseEvent[] = [
   step('call-todos', 'tool:write_todos', 'running', { parent_id: 'todo:Giải thích hạng 1' }),
   step('call-todos', 'tool:write_todos', 'done', { parent_id: 'todo:Giải thích hạng 1' }),
   step('call-ex', 'tool:explain_disease', 'running', { parent_id: 'todo:Giải thích hạng 1', params: { disease_id: 'OMIM:190685' } }),
-  step('call-ex', 'tool:explain_disease', 'done', { parent_id: 'todo:Giải thích hạng 1', params: { disease_id: 'OMIM:190685' }, summary: { rank: 1 } }),
+  step('call-ex', 'tool:explain_disease', 'done', { parent_id: 'todo:Giải thích hạng 1', params: { disease_id: 'OMIM:190685' } }),
   { event: 'text', data: { message_id: 'm-chat', delta: 'Câu trả lời ' } },
   { event: 'text', data: { message_id: 'm-chat', delta: 'bị rút lại' } },
   { event: 'answer_reset', data: { message_id: 'm-chat' } },

@@ -25,7 +25,7 @@ from agent.state import CONFIG, effective_findings
 from api import case_store
 
 STREAM_MODES = ["messages", "updates", "tasks", "custom"]
-WORKFLOW_NODES = {"extract", "remap_one", "split", "find_candidates", "choose_terms", "check_choices"}
+WORKFLOW_NODES = {"extract", "remap_one", "split", "find_candidates", "choose_terms", "check_choices", "read_disease"}
 
 
 def sse(event: str, data) -> bytes:
@@ -142,37 +142,6 @@ class Holdback:
         self.frozen.add(message_id)
 
 
-def _tool_payload(result) -> object:
-    """JSON of the ToolMessage a tool produced, or None."""
-    msgs = (result or {}).get("messages") or []
-    try:
-        return json.loads(msgs[0].content) if msgs else None
-    except (TypeError, ValueError):
-        return None
-
-
-def summary(key: str, result) -> dict | None:
-    """Short result shown next to a finished step (agent-plan §7.3)."""
-    try:
-        if key == "split":
-            return {"items": len(result.get("items") or [])}
-        if key == "check_choices":
-            statuses = [f.mapping_status for f in result["analysis"].findings]
-            return {s.lower(): statuses.count(s) for s in ("MAPPED", "AMBIGUOUS", "UNMAPPED")}
-        if key == "tool:analyze_findings" and result.get("findings") is not None:
-            ranking = result.get("ranking") or {"suggestions": []}
-            return {"findings": len(result["findings"]), "suggestions": len(ranking["suggestions"])}
-        if key in ("tool:search_disease", "tool:search_hpo", "tool:find_passages"):
-            found = _tool_payload(result)
-            return {"results": len(found)} if isinstance(found, list) else None
-        if key == "tool:explain_disease":
-            found = _tool_payload(result)
-            return {"rank": found["rank"]} if isinstance(found, dict) else None
-    except (AttributeError, KeyError, TypeError):
-        return None
-    return None
-
-
 class Steps:
     """The growing progress list: plan items, tool calls, workflow nodes; never shown before they start (T96)."""
 
@@ -182,8 +151,8 @@ class Steps:
         self.call_of_task: dict[str, str] = {}   # `tools` task id -> tool call id
         self.open: dict[str, dict] = {}          # running steps by id
 
-    def _emit(self, step: dict, status: str, result_summary: dict | None = None) -> dict:
-        step = {**step, "status": status, "summary": result_summary}
+    def _emit(self, step: dict, status: str) -> dict:
+        step = {**step, "status": status}
         if status == "running":
             self.open[step["id"]] = step
         else:
@@ -227,8 +196,10 @@ class Steps:
                 # Phase 3's steps run inside `extract`: "Phân tích mô tả" is their parent row (T134 (5)).
                 extract_task = next((p.split(":", 1)[1] for p in ns if p.startswith("extract:")), None)
                 parent = extract_task if extract_task in self.open else self.call_of_task.get(tool_task)
+                # One reader per disease (docs/summary-plan.md §3.8): the row names the disease it reads.
+                params = {"disease": payload["input"]["disease_name"]} if name == "read_disease" else None
                 return [self._emit({"id": payload["id"], "parent_id": parent, "kind": "node",
-                                    "key": name, "label": None, "params": None}, "running")]
+                                    "key": name, "label": None, "params": params}, "running")]
             step = self.open.get(payload["id"])
             return self._finish(step, payload) if step else []
         return []
@@ -239,7 +210,7 @@ class Steps:
         result = payload.get("result")
         failed = payload.get("error") is not None or any(
             getattr(m, "status", None) == "error" for m in ((result or {}).get("messages") or []))
-        return [self._emit(step, "error" if failed else "done", None if failed else summary(step["key"], result))]
+        return [self._emit(step, "error" if failed else "done")]
 
     def fail_open(self) -> list[dict]:
         return [self._emit(step, "error") for step in list(self.open.values())]

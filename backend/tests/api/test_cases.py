@@ -101,9 +101,9 @@ def test_new_case_description_pauses_for_review(use):
     steps = {(s["key"], s["status"]): s for s in of(evs, "step")}
     tool = steps[("tool:analyze_findings", "running")]
     assert tool["id"] == "c1" and tool["kind"] == "tool"
-    assert steps[("extract", "done")]["parent_id"] == "c1" and steps[("split", "done")]["summary"] == {"items": 2}
+    assert steps[("extract", "done")]["parent_id"] == "c1"
     assert {steps[(k, "done")]["parent_id"] for k in ("split", "check_choices")} == {steps[("extract", "done")]["id"]}
-    assert steps[("check_choices", "done")]["summary"] == {"mapped": 2, "ambiguous": 0, "unmapped": 0}
+    assert all("summary" not in s for s in of(evs, "step"))   # steps carry no counts (docs/summary-plan.md §3.8)
     assert [f["finding_id"] for f in of(evs, "review")[0]["findings"]] == ["f1", "f2"]
     assert client.get(f"/cases/{case_id}").json()["status"] == "review"
 
@@ -140,7 +140,10 @@ def test_review_continue_ranks_and_answers(use):
     assert done["view"]["status"] == "idle" and done["view"]["ranking"]["suggestions"]
     assert [m["role"] for m in done["view"]["messages"]] == ["user", "assistant"]
     tool = next(s for s in of(evs, "step") if s["key"] == "tool:analyze_findings" and s["status"] == "done")
-    assert tool["summary"] == {"findings": 2, "suggestions": 10}
+    assert "summary" not in tool
+    # One reader per first listed disease with passages, under the tool call, named by the disease (§3.8).
+    reads = [s for s in of(evs, "step") if s["key"] == "read_disease" and s["status"] == "running"]
+    assert reads and all(s["parent_id"] == tool["id"] and s["params"]["disease"] for s in reads)
 
 
 def test_holdback_never_leaks_banned_phrase(use):

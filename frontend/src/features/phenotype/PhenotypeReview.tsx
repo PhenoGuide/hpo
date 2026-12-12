@@ -41,7 +41,6 @@ export function PhenotypeReview({ onRetrieveRequested, onEditDescription }: { on
   const edits = useAppSelector(selectEdits);
   const undecided = findings.filter(finding => { const shown = applyEdit(finding, edits[finding.id]); return awaitsDecision(shown) && !shown.excluded; }).length;
   // Findings behind the terms the current ranking used, counted by code (T129).
-  const usedCount = new Set(analysis.result?.terms.flatMap(term => term.findingIds) ?? []).size;
   // Progress of the description turn; it stays above the empty state when the first message was a question.
   const showProgress = analysis.reviewProgress.length > 0 && !folded;
 
@@ -58,10 +57,11 @@ export function PhenotypeReview({ onRetrieveRequested, onEditDescription }: { on
       ) : (
         folded ? (
           <div className="review-summary">
-            <div className="review-summary__head">
-              <p className="review-summary__title">{t('phenotype.usedForResults', { count: findings.length, used: usedCount })}</p>
-              {notes > 0 && <span className="review-summary__notes">{t('phenotype.notesCount', { count: notes })}</span>}
-            </div>
+            {notes > 0 && (
+              <div className="review-summary__head">
+                <span className="review-summary__notes">{t('phenotype.notesCount', { count: notes })}</span>
+              </div>
+            )}
             <ul className="review-summary__terms" aria-label={t('workflow.step2')}>
               {findings.map(finding => (
                 <li key={finding.id} className="term-chip" data-assertion={finding.assertion}>

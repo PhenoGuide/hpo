@@ -227,4 +227,8 @@ data/uploads/
 
 # Eval run outputs: local only (results are summarised in docs/decisions.md); the split-check baseline is the reference
 backend/evals/*/results/*.json
+backend/evals/e6/results/*.md
 !backend/evals/split_check/results/baseline.json
+
+# LaTeX report (docs/report-plan.md): local only, like docs/
+report/

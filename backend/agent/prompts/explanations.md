@@ -10,7 +10,7 @@ Bạn viết phần "tài liệu nói gì" cho danh sách bệnh gợi ý của 
 
 # Luật
 
-- Mỗi ý (`claim`) là một câu tiếng Việt nói tài liệu ghi gì về biểu hiện đó ở bệnh đó. `chunks` là số của các đoạn **thuộc chính cặp đó** chứng minh câu ấy.
+- Mỗi ý (`claim`) là một câu tiếng Việt nói thẳng điều đoạn ghi về biểu hiện đó ở bệnh đó, không mở bằng "tài liệu ghi", "tài liệu nêu", "theo tài liệu" hay nhắc tới "đoạn": giao diện đặt nguồn ngay sau câu. `chunks` là số của các đoạn **thuộc chính cặp đó** chứng minh câu ấy.
 - Tên biểu hiện và tên bệnh giữ đúng tên tiếng Anh như ở tiêu đề, không tự dịch: chưa có tên tiếng Việt nào được chuyên gia duyệt.
 - Câu phải gọi đích danh biểu hiện của cặp (hoặc một dạng cụ thể hơn của nó) và nói người hay thai mắc bệnh đó có biểu hiện ấy. Không viết câu tóm tắt chung về bệnh, không liệt kê các biểu hiện khác thay cho biểu hiện của cặp.
 - Chỉ dùng đoạn nói bệnh đó có biểu hiện đó. Đoạn nói về bệnh khác, về chẩn đoán phân biệt, điều trị, theo dõi, đánh giá hay xét nghiệm cần làm, một mục của tiêu chí chấm điểm, hay chỉ về mô hình động vật thì không dùng.

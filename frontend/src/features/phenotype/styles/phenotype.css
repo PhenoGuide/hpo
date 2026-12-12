@@ -23,7 +23,6 @@
   background: var(--surface);
 }
 .review-summary__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.review-summary__title { flex: 1 1 200px; min-width: 0; font-size: 14px; font-weight: 500; color: var(--text-primary); }
 .review-summary__notes { font-size: 12px; color: var(--info); font-weight: 500; }
 .review-summary__terms { display: flex; flex-wrap: wrap; gap: 6px; }
 .term-chip {
@@ -76,7 +75,6 @@
 .finding-row[data-group="attention"] .finding-row__name { font-weight: 500; font-style: normal; }
 .finding-row__name::first-letter { text-transform: uppercase; }
 .finding-row__value { margin-left: 8px; color: var(--text-secondary); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.finding-row__quote { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .finding-row__shared { min-width: 0; color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
 .finding-row__marks { flex: none; max-width: 40%; color: var(--text-secondary); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
 .finding-row__chevron { display: inline-flex; flex: none; color: var(--text-muted); }

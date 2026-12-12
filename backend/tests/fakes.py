@@ -12,6 +12,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGenerationChunk
 
+from agent.reading import ReadOut
 from phenotype.schema import Candidate, Choice, ChoiceSet, Item, Term
 
 
@@ -64,9 +65,21 @@ def item(phrase: str, assertion: str = "PRESENT", subject: str = "FETUS") -> Ite
                 subject=subject)
 
 
+def fake_reading(monkeypatch, out: ReadOut | None = ReadOut(quotes=[])) -> list[str]:
+    """Replace the per-disease reader's model call (agent.reading.invoke_json; docs/summary-plan.md §5 task 2):
+    every disease gets `out` (None = a failed request). Returns the user messages the reader was sent."""
+    asked: list[str] = []
+
+    def invoke_json(system, human, schema, **kwargs):
+        asked.append(human)
+        return out
+    monkeypatch.setattr("agent.reading.invoke_json", invoke_json)
+    return asked
+
+
 def fake_phase3(monkeypatch, items: list[Item], candidates: dict[str, list[Candidate]],
                 decisions: dict[str, tuple] | None = None) -> SimpleNamespace:
-    """Replace phase 3's model and search steps. `candidates`: phrase -> candidates (a remap phrase gets its own);
+    """Replace phase 3's model and search steps, and the reader of the post-ranking summary (fake_reading). `candidates`: phrase -> candidates (a remap phrase gets its own);
     `decisions`: phrase -> ("MAPPED", code) | ("AMBIGUOUS", [codes]) | ("UNMAPPED",); default MAPPED to the first
     candidate. check_choices stays real, so codes must be current KB terms. Returns call counts and split texts."""
     decisions = decisions or {}
@@ -99,6 +112,7 @@ def fake_phase3(monkeypatch, items: list[Item], candidates: dict[str, list[Candi
     monkeypatch.setattr("phenotype.graph.split", split)
     monkeypatch.setattr("phenotype.mapping.find_candidates", find_candidates)
     monkeypatch.setattr("phenotype.mapping.choose_terms", choose_terms)
+    fake_reading(monkeypatch)
     return seen
 
 

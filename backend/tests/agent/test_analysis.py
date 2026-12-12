@@ -10,7 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from agent.analysis import analyze_findings
-from agent.state import CaseState, FindingEdit, ReviewDecision, check_edits, effective_findings
+from agent.state import CONFIG, CaseState, FindingEdit, ReviewDecision, check_edits, effective_findings
 from phenotype.schema import Term
 from ranking.schema import Ranking
 from tests.fakes import FakeChat, call, cand, fake_phase3, item
@@ -236,3 +236,20 @@ def test_carry_over_matches_by_phrase_then_by_term_and_skips_ambiguous_keys():
                             "f2": {"finding_id": "f2", "excluded": True}}   # OLIGO is not a candidate of the new f2
     assert out["notes"] == {}
     assert out["carry_over"] == {"applied": 2, "not_applied": 2, "carried": ["f1", "f2"]}
+
+
+def test_analysis_result_appends_the_notes_block():
+    from types import SimpleNamespace
+
+    from agent.analysis import analysis_result
+    from tests.fakes import row, seed_case
+    suggestion = {"disease_id": "OMIM:1", "disease_name": "One", "matches": [{"kind": "exact"}]}
+    case = seed_case([row("f1", "thông liên thất", VSD)], ranking={"suggestions": [suggestion]})
+    ranking = SimpleNamespace(suggestions=[suggestion])
+    note = {"disease_id": "OMIM:1", "failed": False, "rejected": 0, "usage": {},
+            "quotes": [{"chunk_id": 11, "quote": "VSD is common", "finding_ids": ["f1"], "score": 70}]}
+    text, block = analysis_result(case, ranking, [note]).split("\n\n", 1)
+    assert text.startswith("Đã ghi 1 biểu hiện vào ca và xếp hạng: 1 bệnh gợi ý")
+    assert block.splitlines()[0] == CONFIG["summary"]["words"]["header"]
+    assert '- [CHUNK:11] "VSD is common"' in block
+    assert analysis_result(case, None, []).count("\n\n") == 0

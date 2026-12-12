@@ -15,6 +15,7 @@ from langchain_core.messages import ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from agent.reading import notes_block, reading_graph, reading_input
 from agent.state import CONFIG, ReviewDecision, effective_findings, finding_rows, is_doctor_message
 from agent.tools import case_ranking
 from phenotype import graph as phenotype_graph
@@ -155,6 +156,18 @@ def description_to_analyze(state) -> str:
     return f"{current}\n{message.text}"
 
 
+def analysis_result(case: dict, ranking, notes: list[dict]) -> str:
+    """The text of analyze_findings' result: what was recorded, then the checked quotes for the summary
+    (agent.reading.notes_block; T141, T145). Also used by E6 to give the supervisor the same result."""
+    if case["analysis_flags"]["split_failed"]:
+        return "Mô tả chưa được phân tích (lỗi bước tách)."
+    text = (f"Đã ghi {len(case['findings'])} biểu hiện vào ca và xếp hạng: "
+            f"{len(ranking.suggestions) if ranking else 0} bệnh gợi ý (xem mục 'Ca hiện tại'). "
+            + CONFIG["case"]["events"]["new_analysis"])
+    block = notes_block(case, case["ranking"], notes) if ranking else ""
+    return f"{text}\n\n{block}" if block else text
+
+
 @tool
 async def analyze_findings(runtime: ToolRuntime) -> Command | str:
     """Đọc tin nhắn mới nhất của bác sĩ thành các biểu hiện chuẩn HPO và ghi vào ca.
@@ -187,10 +200,11 @@ async def analyze_findings(runtime: ToolRuntime) -> Command | str:
     # Rank right away in code (0 model requests), so a case with findings always has its suggestions (T99).
     ranking = case_ranking(case) if case["findings"] else None
     case["ranking"] = ranking.model_dump(mode="json") if ranking else None
-    if out["analysis_flags"]["split_failed"]:
-        summary = "Mô tả chưa được phân tích (lỗi bước tách)."
-    else:
-        summary = (f"Đã ghi {len(out['findings'])} biểu hiện vào ca và xếp hạng: "
-                   f"{len(ranking.suggestions) if ranking else 0} bệnh gợi ý (xem mục 'Ca hiện tại'). "
-                   + CONFIG["case"]["events"]["new_analysis"])
-    return Command(update={**case, "messages": [ToolMessage(summary, tool_call_id=runtime.tool_call_id)]})
+    # Read the first listed diseases' passages, in parallel (Qwen4, docs/summary-plan.md §3.1). The notes are not kept
+    # in the case: the summary is written from them right after; later questions use find_passages.
+    notes = []
+    if ranking:
+        reading = reading_input(case, case["ranking"])
+        notes = (await reading_graph.ainvoke(reading, config=runtime.config))["notes"] if reading["readings"] else []
+    return Command(update={**case, "messages": [ToolMessage(analysis_result(case, ranking, notes),
+                                                            tool_call_id=runtime.tool_call_id)]})

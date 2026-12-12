@@ -142,7 +142,7 @@ def check_edits(views: list[FindingView], edits: list[FindingEdit], notes: dict[
             raise ValueError(f"Ghi chú của {fid} dài quá {CONFIG['text_max_chars']} ký tự.")
 
 
-def _concept(v: FindingView) -> str:
+def finding_concept(v: FindingView) -> str:
     def name(t: Term) -> str:
         return f"{t.label_en} [{t.hpo_id}]"
     if v.mapping_status == "MAPPED" and v.term:
@@ -161,7 +161,7 @@ def _words(kind: str, code: str | None) -> str:
     return CONFIG["case"][f"{kind}_words"].get(code, code) if code else ""
 
 
-def _state(v: Mapping) -> str:
+def finding_state(v: Mapping) -> str:
     """The state that must always travel with a finding's phrase: assertion, then subject when not the fetus."""
     parts = [_words("assertion", v["assertion"])]
     if v.get("subject") and v["subject"] != "FETUS":
@@ -184,8 +184,8 @@ def render_case(state: Mapping) -> str:
                      "| ghi chú). Cụm máy tách luôn viết ở dạng khẳng định; nghĩa của nó chỉ đúng khi đọc cùng trạng thái:")
         for v in views:
             row = v.model_dump(mode="json")
-            parts = [v.finding_id, f'"{v.phrase}" — {_state(row)}', _words("assessment", v.assessment), _concept(v),
-                     f'câu gốc: "{v.source_text}"']
+            parts = [v.finding_id, f'"{v.phrase}" — {finding_state(row)}', _words("assessment", v.assessment),
+                     finding_concept(v), f'câu gốc: "{v.source_text}"']
             if v.measurement:
                 parts.append(f"số đo trong mô tả: {v.measurement.quantity} {v.measurement.value}")
             if v.machine:
@@ -252,6 +252,12 @@ def _elsewhere(u: Mapping, names: Mapping[str, str]) -> str:
     return "; ".join(parts)
 
 
+def listed_suggestions(ranking: Mapping) -> list[dict]:
+    """The suggestions the doctor's 'Bệnh liên quan' list shows: those matching at least one finding, in rank order."""
+    kinds = CONFIG["case"]["match_words"]
+    return [s for s in ranking["suggestions"] if any(m["kind"] in kinds for m in s["matches"])]
+
+
 def _render_ranking(ranking: Mapping, views: list["FindingView"]) -> list[str]:
     """Suggestions as the doctor's list shows them, with the data behind each row: matches with their sources,
     inheritance and course, findings the disease is recorded without, and a finding-by-disease view (T114)."""
@@ -260,7 +266,7 @@ def _render_ranking(ranking: Mapping, views: list["FindingView"]) -> list[str]:
     by_id = {v.finding_id: v for v in views}
     kinds = CONFIG["case"]["match_words"]
     names = {s["disease_id"]: s["disease_name"] or s["disease_id"] for s in ranking["suggestions"]}
-    listed = [s for s in ranking["suggestions"] if any(m["kind"] in kinds for m in s["matches"])]
+    listed = listed_suggestions(ranking)
     lines = ["Biểu hiện của thai dùng để tìm bệnh (khái niệm HPO ← cụm máy tách của các biểu hiện đứng sau nó):"]
     for t in ranking["terms"]:
         phrases = ", ".join(f'"{by_id[f].phrase}" ({f})' for f in t.get("finding_ids", []) if f in by_id)
@@ -328,7 +334,7 @@ def _render_ranking(ranking: Mapping, views: list["FindingView"]) -> list[str]:
         lines.append("Biểu hiện không dùng để tìm bệnh (giao diện đã liệt kê sẵn cho bác sĩ):")
         for k in ranking["skipped"]:
             v = by_id.get(k.get("finding_id") or "")
-            state_ = _state(v.model_dump(mode="json")) if v else _words("assertion", k.get("assertion"))
+            state_ = finding_state(v.model_dump(mode="json")) if v else _words("assertion", k.get("assertion"))
             name = f'"{k["phrase"]}"' if k.get("phrase") else k["hpo_id"]
             lines.append(f"- {name} — {state_} — {_words('skip', k['reason'])}" if state_
                          else f"- {name} — {_words('skip', k['reason'])}")

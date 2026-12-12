@@ -3,7 +3,7 @@
     python -m evals.e1.choose_run --split dev                                   # call the model on ALL items, save, report dev
     python -m evals.e1.choose_run --from evals/e1/results/<f>.json --split dev  # rescore a saved run, no model call
     python -m evals.e1.choose_run --from <f> --threshold 0.62 --split test       # rescore with the gate at 0.62
-    python -m evals.e1.choose_run --split dev --model vlm --no-thinking         # another model / thinking mode
+    python -m evals.e1.choose_run --split dev --model qwen4-35b-a3b --no-thinking         # another model / thinking mode
     python -m evals.e1.choose_run --from <b> --compare <a> --split dev          # paired bootstrap b − a per item
 
 One model run covers dev and test; decisions look only at dev, test is reported last (eval-strategy.md §2).

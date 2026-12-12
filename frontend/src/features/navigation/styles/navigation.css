@@ -284,20 +284,3 @@
 .outline-step--todo .outline-step__name { color: var(--text-muted); font-weight: 500; }
 .outline-step__status { font-size: 12px; color: var(--text-muted); }
 .outline-step--warning .outline-step__status { color: var(--amber); font-weight: 500; }
-
-.outline-step__stats {
-  grid-column: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 6px 0 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-.outline-step__stats > div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
-.outline-step__stats dt { color: var(--text-secondary); }
-.outline-step__stats dd { margin: 0; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.outline-step__stats .outline-stat--attention dt,
-.outline-step__stats .outline-stat--attention dd { color: var(--amber); }

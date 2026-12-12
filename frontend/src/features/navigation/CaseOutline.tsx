@@ -2,26 +2,22 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, Tooltip } from '../../shared/ui';
 import { useAppSelector } from '../../redux';
-import { selectAnalysis, selectAnalysisRun, selectBusy, selectChat, selectEdits, selectFindings, selectWorkspace } from '../../redux/selectors';
-import { needsDoctor } from '../../shared/api/adapters';
+import { selectAnalysis, selectAnalysisRun, selectBusy, selectWorkspace } from '../../redux/selectors';
 import type { WorkspaceSection } from './WorkflowNavigation';
 
 const COLLAPSED_KEY = 'case-outline-collapsed';
 const readCollapsed = () => { try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; } };
 
 type StepState = 'done' | 'current' | 'warning' | 'todo';
-interface Step { id: WorkspaceSection; state: StepState; status: string; stats: Array<[string, number]>; available: boolean }
+interface Step { id: WorkspaceSection; state: StepState; status: string; available: boolean }
 
-/** Right-hand case progress panel (wide screens): each step with its status and counts. */
+/** Right-hand case progress panel (wide screens): each step with its status; no counts (summary-plan §1 item 9). */
 export function CaseOutline({ activeSection, onNavigate }: { activeSection: WorkspaceSection; onNavigate: (section: WorkspaceSection) => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const workspace = useAppSelector(selectWorkspace);
   const run = useAppSelector(selectAnalysisRun);
-  const findings = useAppSelector(selectFindings);
   const analysis = useAppSelector(selectAnalysis);
-  const chat = useAppSelector(selectChat);
   const busy = useAppSelector(selectBusy);
-  const count = new Intl.NumberFormat(i18n.resolvedLanguage);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggleCollapsed = () => setCollapsed(value => {
     try { localStorage.setItem(COLLAPSED_KEY, value ? '0' : '1'); } catch { /* preference stays in memory */ }
@@ -29,9 +25,6 @@ export function CaseOutline({ activeSection, onNavigate }: { activeSection: Work
   });
 
   const edited = Boolean(run && run.description !== workspace.description);
-  const edits = useAppSelector(selectEdits);
-  const needsReview = findings.filter(f => needsDoctor(f, edits[f.id])).length;
-  const notes = findings.filter(f => f.note?.text).length;
   const result = analysis.result;
   const retrieving = ['retrieving', 'generating'].includes(analysis.status);
 
@@ -40,21 +33,18 @@ export function CaseOutline({ activeSection, onNavigate }: { activeSection: Work
       id: 'clinical-input',
       state: edited ? 'warning' : run?.completed ? 'done' : 'current',
       status: t(edited ? 'outline.edited' : run?.completed ? 'outline.analyzed' : busy ? `status.${analysis.status}` : 'outline.notStarted'),
-      stats: [],
       available: true,
     },
     {
       id: 'phenotype-review',
       state: !run?.completed ? 'todo' : result ? 'done' : 'current',
       status: t(!run?.completed ? 'outline.notStarted' : result ? 'outline.analyzed' : 'outline.ready'),
-      stats: run?.completed ? [['outline.findings', findings.length], ['outline.needsReview', needsReview], ['outline.notes', notes]] : [],
       available: Boolean(run?.completed),
     },
     {
       id: 'case-results',
       state: retrieving ? 'current' : !result ? 'todo' : 'done',
       status: retrieving ? t(`status.${analysis.status}`) : t(!result ? 'outline.notStarted' : 'outline.current'),
-      stats: result ? [['outline.suggestions', result.candidates.length], ['outline.followUps', chat.messages.filter(m => m.role === 'user').length]] : [],
       available: Boolean(result) || retrieving,
     },
   ];
@@ -121,16 +111,6 @@ export function CaseOutline({ activeSection, onNavigate }: { activeSection: Work
               <span className="outline-step__name">{t(`workflow.step${index + 1}`)}</span>
               <span className="outline-step__status">{step.status}</span>
             </button>
-            {step.stats.length > 0 && (
-              <dl className="outline-step__stats">
-                {step.stats.map(([label, value]) => (
-                  <div key={label} className={label === 'outline.needsReview' && value > 0 ? 'outline-stat--attention' : undefined}>
-                    <dt>{t(label)}</dt>
-                    <dd>{count.format(value)}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
           </li>
         ))}
       </ol>

@@ -57,7 +57,6 @@ export function FindingList({ findings, onOpen, id }: { findings: Finding[]; onO
                           {finding.measurement && <span className="finding-row__value">{finding.measurement.value}</span>}
                         </span>
                         {shared && <span className="finding-row__shared">{t('finding.sharedConcept', { label: shared })}</span>}
-                        <span className="finding-row__quote">“{finding.sourceText}”</span>
                       </span>
                       {marks.length > 0 && <span className="finding-row__marks">{marks.join(' · ')}</span>}
                       <span className="finding-row__chevron"><Icon name="chevron" size={16}/></span>

@@ -105,6 +105,20 @@ def turns(case_id: str) -> list[dict[str, Any]]:
                             "WHERE case_id = %s ORDER BY turn_no", (case_id,)).fetchall()
 
 
+def view_rows(case_id: str, with_state: bool) -> tuple[dict | None, list[dict[str, Any]], dict]:
+    """(record, turns, saved state) of a case on one connection: opening a case reads all three, and each new
+    connection costs a round trip to the shared database. The state is {} unless asked for."""
+    with connect(row_factory=dict_row) as conn:
+        record = conn.execute("SELECT case_id::text, title, created_at, updated_at, "
+                              + ("state " if with_state else "NULL AS state ")
+                              + "FROM case_record WHERE case_id = %s", (case_id,)).fetchone()
+        if record is None:
+            return None, [], {}
+        turns = conn.execute("SELECT turn_no, route, input, items, outcome, citations FROM case_turn "
+                             "WHERE case_id = %s ORDER BY turn_no", (case_id,)).fetchall()
+    return record, turns, record.pop("state") or {}
+
+
 def cache_get(case_id: str, key: str) -> dict | None:
     with connect() as conn:
         row = conn.execute("SELECT result FROM explanation_cache WHERE case_id = %s AND input_key = %s",

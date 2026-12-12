@@ -155,7 +155,7 @@ def test_describe_image_returns_none_after_failures(monkeypatch, tmp_path):
             raise TimeoutError
 
     monkeypatch.setattr(llm, "chat", lambda *a, **k: Broken())
-    assert llm.describe_image(jpg, "describe", model="vlm", timeout=1) is None
+    assert llm.describe_image(jpg, "describe", model="qwen4-35b-a3b", timeout=1) is None
     assert len(calls) == llm.ATTEMPTS
 
 

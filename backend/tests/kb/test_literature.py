@@ -176,3 +176,45 @@ def test_find_overviews(rows):
     found = literature.find_overviews([ORPHA, D1, D3], ["orphanet_def"])
     assert {d: p.chunk_id for d, p in found.items()} == {ORPHA: definition, D1: definition}
     assert literature.find_overviews([ORPHA], []) == {}
+
+
+GR_DESC = ["Clinical Characteristics", "Clinical Description"]
+RULES = [{"source": "medlineplus", "heading": ["Description"], "chunks": 2, "role": "description"},
+         {"source": "genereviews", "heading": GR_DESC, "chunks": 2, "role": "description"},
+         {"source": "genereviews", "heading": ["Differential Diagnosis"], "chunks": 2, "role": "differential"}]
+
+
+def test_find_sections_by_heading_and_count(rows):
+    gr = rows.doc([D1], heading=GR_DESC + ["Prenatal"])
+    first, second = rows.chunk(gr, "First."), rows.chunk(gr, "Second.")
+    rows.chunk(gr, "Third.")
+    rows.chunk(gr, "Child.", role="child")
+    rows.chunk(gr, "Old.", active=False)
+    other = rows.doc([D1], heading=["Management", "Treatment of Manifestations"])
+    rows.chunk(other, "Treatment.")
+    differential = rows.chunk(rows.doc([D1], heading=["Differential Diagnosis"]), "Differs from X.")
+    commit(rows)
+    found = literature.find_sections([D1], RULES)[D1]
+    assert [(p.chunk_id, p.section_role) for p in found] == [
+        (first, "description"), (second, "description"), (differential, "differential")]
+
+
+def test_find_sections_orpha_reaches_omim_exact(rows):
+    rows.doc([ORPHA, D1], source="orphanet_def", heading=[])
+    target = rows.chunk(rows.doc([D1], source="medlineplus", heading=["Description"]), "About it.")
+    commit(rows)
+    found = literature.find_sections([ORPHA, D3], RULES)
+    assert [p.chunk_id for p in found[ORPHA]] == [target] and D3 not in found
+
+
+def test_find_sections_takes_the_definition(rows):
+    """The summary rules (agent/config.toml [summary]) take the Orphanet definition, so the summary can say what a
+    disease is (2026-12-12); a section the rules do not name is never taken."""
+    from agent.state import CONFIG
+    doc = rows.doc([D1], source="orphanet_def", heading=["Definition"])
+    rows.chunk(doc, "A rare disorder.")
+    rows.chunk(rows.doc([D1], source="orphanet_def", heading=["Epidemiology"]), "Prevalence unknown.")
+    commit(rows)
+    found = literature.find_sections([D1], CONFIG["summary"]["sections"])
+    assert [(p.section_role, p.display_text) for p in found[D1]] == [("definition", "A rare disorder.")]
+    assert literature.find_sections([D1], []) == {}

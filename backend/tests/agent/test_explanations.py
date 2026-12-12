@@ -212,7 +212,7 @@ def test_key_is_input(world, monkeypatch):
     monkeypatch.setattr(explanations, "find_passages_many", lambda reqs, k=5, **kw: [[passage(1)] for _ in reqs])
     monkeypatch.setattr(explanations, "REPAIR_PROMPT", "khác")
     assert prepare(case(s)).key != base
-    monkeypatch.setitem(explanations.EXPLAIN, "model", "vlm")
+    monkeypatch.setitem(explanations.EXPLAIN, "model", "qwen4-35b-a3b")
     assert prepare(case(s)).key != base
 
 

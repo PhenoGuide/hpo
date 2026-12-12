@@ -144,13 +144,6 @@ export function stepLabelKey(key: string): string {
   return `step.node.${key}`;
 }
 
-const SUMMARY_KEYS: Record<string, string> = {
-  split: 'step.summary.split', check_choices: 'step.summary.check_choices', 'tool:analyze_findings': 'step.summary.analyze_findings',
-  'tool:search_disease': 'step.summary.results', 'tool:search_hpo': 'step.summary.results', 'tool:find_passages': 'step.summary.results',
-  // no rank summary for explain_disease: ranks mean nothing to the clinician (user, 2026-11-23)
-};
-export const stepSummaryKey = (key: string): string | null => SUMMARY_KEYS[key] ?? null;
-
 const FREQUENCY_CODES = new Set(['HP:0040280', 'HP:0040281', 'HP:0040282', 'HP:0040283', 'HP:0040284', 'HP:0040285']);
 /** i18n key for an HPO frequency term, or null for other raw values (e.g. "3/7", "45%"). */
 export const frequencyKey = (raw: string) => (FREQUENCY_CODES.has(raw) ? `frequency.${raw.replace(':', '_')}` : null);

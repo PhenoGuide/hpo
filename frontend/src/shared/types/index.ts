@@ -67,7 +67,7 @@ export type StepStatus = 'running' | 'done' | 'error';
 /** SSE `step` data (api/stream.py: Steps). */
 export interface Step {
   id: string; parent_id: string | null; kind: 'todo' | 'tool' | 'node'; key: string; status: StepStatus;
-  label: string | null; params: Record<string, unknown> | null; summary: Record<string, number> | null;
+  label: string | null; params: Record<string, unknown> | null;
 }
 export type TurnItem =
   | { kind: 'step'; step: Step; state: StepStatus | 'waiting' }

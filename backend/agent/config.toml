@@ -66,10 +66,10 @@ ORPHA = "Orphanet"
 DECIPHER = "DECIPHER"
 
 [case.match_words]
-exact = "khớp đúng khái niệm"
-disease_more_specific = "bệnh ghi nhận dạng cụ thể hơn"
-disease_more_general = "bệnh ghi nhận dạng tổng quát hơn"
-related = "khớp gần, cùng nhóm biểu hiện"
+exact = "trùng đúng biểu hiện"
+disease_more_specific = "bệnh ghi dạng cụ thể hơn"
+disease_more_general = "bệnh ghi dạng chung hơn"
+related = "bệnh ghi biểu hiện gần, cùng nhóm"
 
 # Notices written into the conversation when the case changes outside it (T128): after a card edit re-ranks
 # (a human-role message named "case_event"), and appended to analyze_findings' result after a new analysis.
@@ -130,3 +130,47 @@ cited_kinds = ["exact", "disease_more_specific", "disease_more_general", "relate
 # Document sources that describe a whole disease (a definition): shown once as the disease overview, never sent as
 # evidence of one finding — a one-sentence definition passed the any-word fulltext gate for most findings (T110).
 overview_sources = ["orphanet_def"]
+
+# Post-ranking summary (docs/summary-plan.md, T141, T145): for the first `diseases` listed suggestions,
+# kb.search.literature.find_sections takes passages by section; agent.reading reads them per disease
+# (Qwen4, verbatim quotes, checked by agent.quotes); the supervisor writes from the checked quotes.
+[summary]
+diseases = 5
+[[summary.sections]]          # one rule = one document source + one heading prefix + how many chunks
+source = "orphanet_def"
+heading = ["Definition"]
+chunks = 1
+role = "definition"
+[[summary.sections]]
+source = "medlineplus"
+heading = ["Description"]
+chunks = 2
+role = "description"
+[[summary.sections]]
+source = "genereviews"
+heading = ["Clinical Characteristics", "Clinical Description"]
+chunks = 2
+role = "description"
+[[summary.sections]]
+source = "genereviews"
+heading = ["Differential Diagnosis"]
+chunks = 2
+role = "differential"
+
+[summary.reading]             # the per-disease reader (map step; GraphRAG map + AFG content selection)
+model = "qwen4-35b-a3b"
+timeout = 60
+max_words = 150               # target copied words per disease (AFG aims at about 200 per summary)
+max_note_tokens = 3000        # quotes given to the writer, in ranking order (GraphRAG max_data_tokens)
+
+[summary.words]               # fixed text, Vietnamese
+definition = "định nghĩa"
+description = "mô tả"
+differential = "chẩn đoán phân biệt"
+header = "Trích đoạn tài liệu đã kiểm về các bệnh đầu (chỉ dùng cho phần tóm tắt; dẫn bằng [CHUNK:n]):"
+related = "nói tới"
+no_passages = "(cơ sở dữ liệu của hệ thống hiện chưa có thông tin về bệnh này)"
+no_quotes = "(thông tin hiện có về bệnh này chưa nói tới điều gì liên quan tới ca)"
+read_failed = "(hệ thống tạm thời chưa lấy được thông tin về bệnh này)"
+over_budget = "(còn thông tin về bệnh này nhưng không đưa vào để phần viết không quá dài)"
+footer = "Viết phần tóm tắt cho bác sĩ theo hướng dẫn \"Tóm tắt sau xếp hạng\", chỉ dùng các trích đoạn trên làm căn cứ từ tài liệu. Chỉ nói về các bệnh có dòng ## ở trên; không nhắc bệnh nào khác của danh sách, kể cả để nói chúng chưa có tài liệu."

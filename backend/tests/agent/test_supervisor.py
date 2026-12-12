@@ -131,7 +131,7 @@ def test_case_prompt_ranking_in_words():
     assert "Biểu hiện của thai theo bệnh" in text
     exact = max((sum(m["kind"] == "exact" for m in s["matches"]) for s in state["ranking"]["suggestions"]), default=0)
     if exact:                                            # counts by kind on each disease line (T138)
-        assert f"khớp đúng khái niệm: {exact}" in text
+        assert f"{CONFIG['case']['match_words']['exact']}: {exact}" in text
     for s in state["ranking"]["suggestions"]:            # a non-exact match names what the disease records (T138)
         for m in s["matches"]:
             if m["kind"] not in ("exact", "none", "excluded") and m.get("disease_label_en"):

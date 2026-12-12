@@ -7,8 +7,6 @@
 
 /* Summary — plain prose, not a card */
 .results-summary { font-size: 15px; line-height: 1.65; color: var(--text-primary); overflow-wrap: anywhere; }
-.results-facts { font-size: 14px; line-height: 1.6; color: var(--text-secondary); overflow-wrap: anywhere; margin-bottom: 12px; }
-.results-facts__title { color: var(--text-primary); font-weight: 500; }
 .results-section__head { display: flex; flex-direction: column; gap: 2px; }
 /* Under a summary, a rule marks where the list starts. */
 .results-summary ~ .results-section .results-section__head { padding-top: 18px; border-top: 1px solid var(--line); }

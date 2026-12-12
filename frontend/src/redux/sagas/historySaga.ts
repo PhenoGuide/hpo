@@ -29,6 +29,7 @@ function* openCase(action: ReturnType<typeof historyActions.openRequested>): Sag
     // Served from the case's explanations cache when unchanged: no model request.
     if (view.ranking) yield put(analysisActions.explanationsRequested());
   } catch (error) {
+    yield put(historyActions.openFailed());
     yield put(analysisActions.errorShown({ error: isCaseGone(error) ? 'notice.caseExpired' : 'common.error' }));
     yield* loadCases();
   }

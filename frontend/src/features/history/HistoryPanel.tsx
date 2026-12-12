@@ -28,9 +28,10 @@ export function HistoryPanel({ onOpenCase }: { onOpenCase: () => void }) {
                 <button type="button" className="conversation-confirm__yes" autoFocus onClick={() => { setConfirming(null); dispatch(historyActions.removed(entry.id)); }}>{t('history.deleteYes')}</button>
                 <button type="button" className="conversation-confirm__no" onClick={() => setConfirming(null)} onKeyDown={event => { if (event.key === 'Escape') setConfirming(null); }}>{t('common.cancelEdit')}</button>
               </div>
-            : <div className={`conversation-row ${history.activeId === entry.id ? 'conversation-row--active' : ''}`}>
-                <button type="button" className="conversation-open" aria-current={history.activeId === entry.id ? 'page' : undefined} title={entry.title || t('case.untitled')} onClick={() => { dispatch(historyActions.openRequested(entry.id)); onOpenCase(); }}>
+            : <div className={`conversation-row ${history.activeId === entry.id ? 'conversation-row--active' : ''} ${history.openingId === entry.id ? 'conversation-row--opening' : ''}`}>
+                <button type="button" className="conversation-open" aria-current={history.activeId === entry.id ? 'page' : undefined} aria-busy={history.openingId === entry.id || undefined} title={entry.title || t('case.untitled')} onClick={() => { dispatch(historyActions.openRequested(entry.id)); onOpenCase(); }}>
                   <span>{entry.title || t('case.untitled')}</span>
+                  {history.openingId === entry.id && <span className="button-spinner" role="status" aria-label={t('history.opening')}/>}
                 </button>
                 <EditableTitle key={`${entry.id}-${history.activeId ?? 'new'}`} compact value={entry.title} fallback={t('case.untitled')} onSave={title => dispatch(historyActions.renamed({ id: entry.id, title }))}/>
                 <button type="button" className="conversation-delete" aria-label={`${t('history.delete')}: ${entry.title || t('case.untitled')}`} title={t('history.delete')} onClick={() => setConfirming(entry.id)}><Icon name="trash" size={15}/></button>

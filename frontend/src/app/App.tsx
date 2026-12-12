@@ -7,6 +7,7 @@ import {
   selectAnalysisRun,
   selectAnalysis,
   selectChat,
+  selectHistory,
   selectHistoryEntries,
   selectWorkspace,
 } from '../redux/selectors';
@@ -32,6 +33,7 @@ export function App() {
   const workspace = useAppSelector(selectWorkspace);
   const analysis = useAppSelector(selectAnalysis);
   const history = useAppSelector(selectHistoryEntries);
+  const openingCase = useAppSelector(selectHistory).openingId !== null;
   const analyzed = useAppSelector(selectHasAnalyzed);
   // The first turn's progress lives in the review section (T96): reveal the thread as soon as it has a row.
   const hasAnalyzed = analyzed || analysis.reviewProgress.length > 0;
@@ -70,7 +72,7 @@ export function App() {
   }, [isNarrow]);
 
   // Case switches and new input reset the visible flow.
-  useEffect(() => { setShowResults(false); setActiveSection('clinical-input'); }, [workspace.caseKey]);
+  useEffect(() => { setShowResults(false); setActiveSection('clinical-input'); canvas.current?.scrollTo({ top: 0 }); }, [workspace.caseKey]);
   useEffect(() => { setShowResults(false); }, [workspace.description, run?.id]);
 
   // A new supervisor-written ranking folds the findings above it; bring the results (and the streaming summary) into view.
@@ -161,9 +163,8 @@ export function App() {
         onNewCase={handleNewCase}
         historyCount={history.length}
         onOpenCase={() => {
-          // Opening a saved case shows it as it was (description read-only), from the top; it does not open the editor.
+          // The case shows from the top once it has loaded (the effect on caseKey), not while the old one is still shown.
           if (isNarrow) setIsSidebarOpen(false);
-          canvas.current?.scrollTo({ top: 0 });
         }}
       />
       <button
@@ -185,7 +186,7 @@ export function App() {
 
         <div className="workspace-body">
         <div className="workspace-column">
-        <main id="main" ref={canvas} tabIndex={-1} className={`clinical-canvas ${hasAnalyzed ? '' : 'clinical-canvas--welcome'}`}>
+        <main id="main" ref={canvas} tabIndex={-1} aria-busy={openingCase || undefined} className={`clinical-canvas ${hasAnalyzed ? '' : 'clinical-canvas--welcome'} ${openingCase ? 'clinical-canvas--switching' : ''}`}>
           <div className="thread">
             <div className="workspace-alerts" aria-live="polite">
               {analysis.error && (

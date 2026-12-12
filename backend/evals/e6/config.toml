@@ -1,0 +1,6 @@
+# E6: the post-ranking summary (docs/summary-plan.md §4, T145). Cases: evals/e4/dataset.jsonl (dev 20 / test 20).
+
+# A summary that contains one of these phrases restates the list below it or shows internals (summary-plan §1 item 3).
+# "khớp" alone also names a joint ("trật khớp"), so only its matching uses are listed.
+[restatement]
+phrases = ["khớp với", "khớp nhiều", "mức khớp", "trùng đúng", "bệnh nhân)", "tần suất", "[HP:", "Tóm tắt sau xếp hạng"]

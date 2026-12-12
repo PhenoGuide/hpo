@@ -8,7 +8,7 @@ export function applyStep(items: TurnItem[], step: Step): TurnItem[] {
   if (index < 0) return [...items, { kind: 'step', step, state: step.status }];
   return items.map((item, i) => {
     if (i !== index || item.kind !== 'step') return item;
-    return { kind: 'step', step: { ...item.step, status: step.status, summary: step.summary ?? item.step.summary, params: step.params ?? item.step.params }, state: step.status };
+    return { kind: 'step', step: { ...item.step, status: step.status, params: step.params ?? item.step.params }, state: step.status };
   });
 }
 

@@ -51,31 +51,47 @@ def problems(text: str, allowed: set[str]) -> list[str]:
     return found
 
 
-def citations(texts: list[str]) -> list[dict]:
-    """Source codes of checked answers, in order, de-duplicated, with kind and a KB label (agent-plan §6)."""
+def citations(texts: list[str], labels: dict[str, str | None] | None = None) -> list[dict]:
+    """Source codes of checked answers, in order, de-duplicated, with kind and a KB label (agent-plan §6).
+    `labels` from `citation_labels` lets a caller with many answers look the codes up once."""
     codes = list(dict.fromkeys(c for t in texts for c in find_codes(t)))
-    index = load_index() if codes else None
-    out = []
+    if labels is None:
+        labels = citation_labels(codes)
+    return [{"id": c, "kind": CONFIG["citation_kinds"].get(c.split(":", 1)[0]), "label": labels.get(c)} for c in codes]
+
+
+def citation_labels(codes: list[str]) -> dict[str, str | None]:
+    """KB label of each code: HPO and disease names from the ranking index, passages by their document's title (None
+    when the chunk no longer exists), diseases missing from the index by their KB name. At most one connection and two
+    queries, whatever the number of codes: opening a case labels every answer (each new connection costs a round
+    trip to the shared database)."""
+    if not codes:
+        return {}
+    index = load_index()
+    labels: dict[str, str | None] = {}
+    chunks: dict[int, str] = {}
+    diseases: list[str] = []
     for code in codes:
-        prefix = code.split(":", 1)[0]
-        kind = CONFIG["citation_kinds"].get(prefix)
-        label = None
+        kind = CONFIG["citation_kinds"].get(code.split(":", 1)[0])
         if kind == "hpo":
             en, vi = index.labels.get(code, (None, None))
-            label = vi or en
-        elif kind == "chunk":    # a passage: its document's title (None when the chunk no longer exists)
-            with connect() as conn:
-                row = conn.execute("SELECT d.title FROM chunk c JOIN document d ON d.doc_id = c.doc_id"
-                                   " WHERE c.chunk_id = %s", (int(code.split(":", 1)[1]),)).fetchone()
-            label = row[0] if row else None
+            labels[code] = vi or en
+        elif kind == "chunk":
+            chunks[int(code.split(":", 1)[1])] = code
         elif kind == "disease":
-            label = index.disease_name.get(code)
-            if label is None:
-                with connect() as conn:
-                    row = conn.execute("SELECT name FROM disease WHERE disease_id = %s", (code,)).fetchone()
-                label = row[0] if row else None
-        out.append({"id": code, "kind": kind, "label": label})
-    return out
+            labels[code] = index.disease_name.get(code)
+            if labels[code] is None:
+                diseases.append(code)
+    if chunks or diseases:
+        with connect() as conn:
+            if chunks:
+                rows = conn.execute("SELECT c.chunk_id, d.title FROM chunk c JOIN document d ON d.doc_id = c.doc_id"
+                                    " WHERE c.chunk_id = ANY(%s)", (list(chunks),)).fetchall()
+                labels |= {chunks[i]: title for i, title in rows}
+            if diseases:
+                labels |= dict(conn.execute("SELECT disease_id, name FROM disease WHERE disease_id = ANY(%s)",
+                                            (diseases,)).fetchall())
+    return labels
 
 
 class AnswerGuardMiddleware(AgentMiddleware):

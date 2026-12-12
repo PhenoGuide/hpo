@@ -7,7 +7,7 @@ Gates (exit 1 if any fails):
 Each LLM gate runs per model, with thinking off and on; latency is printed, not gated.
 
 Run: make probe                       # every model in core/llm_models.toml
-     python scripts/probe_models.py vlm
+     python scripts/probe_models.py qwen4-35b-a3b
 """
 
 import math

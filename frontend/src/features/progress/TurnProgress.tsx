@@ -4,7 +4,7 @@ import { useAppSelector } from '../../redux';
 import { selectAnalysis } from '../../redux/selectors';
 import { Icon, Markdown } from '../../shared/ui';
 import type { RenderLink } from '../../shared/ui/Markdown';
-import { stepLabelKey, stepSummaryKey } from '../../shared/api/adapters';
+import { stepLabelKey } from '../../shared/api/adapters';
 import type { Step, TurnItem } from '../../shared/types';
 
 type StepItem = Extract<TurnItem, { kind: 'step' }>;
@@ -51,9 +51,7 @@ function StepRow({ item, items, more = 0 }: { item: StepItem; items: TurnItem[];
           {item.state === 'done' ? <Icon name="check" size={14}/> : item.state === 'running' ? <span className="button-spinner"/> : item.state === 'error' ? <Icon name="close" size={14}/> : '…'}
         </span>
         <span className="turn-progress__label">{more ? t('step.groupMore', { label: label(item.step, t, i18n.exists.bind(i18n), names), count: more }) : label(item.step, t, i18n.exists.bind(i18n), names)}</span>
-        {item.state === 'waiting'
-          ? <span className="turn-progress__summary small muted">{t('step.waitingReview')}</span>
-          : summary(item.step, t) && <span className="turn-progress__summary small muted">{summary(item.step, t)}</span>}
+        {item.state === 'waiting' && <span className="turn-progress__summary small muted">{t('step.waitingReview')}</span>}
         {item.state === 'running' && <span className="sr-only">{t('common.loading')}</span>}
         {item.state === 'error' && <span className="sr-only">{t('status.error')}</span>}
         {children.length > 0 && !running && (
@@ -79,8 +77,4 @@ function label(step: Step, t: T, exists: (key: string) => boolean, names: Record
   const params: Record<string, unknown> = { ...step.params };
   if (typeof params.disease_id === 'string' && names[params.disease_id]) params.disease_id = names[params.disease_id];
   return exists(key) ? t(key, params) : t('step.unknown', { key: step.key });
-}
-function summary(step: Step, t: T): string | null {
-  const key = stepSummaryKey(step.key);
-  return key && step.summary ? t(key, step.summary) : null;
 }

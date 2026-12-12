@@ -18,5 +18,7 @@ ingest-download: ; $(RUN) python -m kb.ingest.cli download $(SOURCE)
 ingest:        ; $(RUN) python -m kb.ingest.cli ingest $(SOURCE)
 ingest-worker: ; $(RUN) python -m kb.ingest.worker $(ARGS)
 e2e:           ; $(RUN) python -m scripts.e2e_case
+# Report PDF (docs/report-plan.md §4): XeLaTeX through Tectonic in ~/.local/bin -> report/main.pdf
+report:        ; cd report && tectonic --keep-logs main.tex
 
-.PHONY: migrate seed-download seed embed api api-replay web test probe split-check analyze e2 rank ingest-download ingest ingest-worker e2e
+.PHONY: migrate seed-download seed embed api api-replay web test probe split-check analyze e2 rank ingest-download ingest ingest-worker e2e report

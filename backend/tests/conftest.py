@@ -19,7 +19,7 @@ class Rows:
     def __init__(self, conn):
         self.conn, self.n = conn, 0
 
-    def doc(self, disease_ids, source="genereviews", status="ACTIVE", title=None) -> int:
+    def doc(self, disease_ids, source="genereviews", status="ACTIVE", title=None, heading=None) -> int:
         self.n += 1
         title = title or f"Doc {self.n}"
         doc_id = self.conn.execute(
@@ -28,7 +28,7 @@ class Rows:
                VALUES (%s, %s, %s, %s, 'test', 'test', 'test', 'test', 'test', %s) RETURNING doc_id""",
             (source, f"TEST:lit{self.n}", status, title, disease_ids)).fetchone()[0]
         self.conn.execute("INSERT INTO section (doc_id, ord, heading_path) VALUES (%s, 0, %s)",
-                          (doc_id, [title, "Clinical Description"]))
+                          (doc_id, heading or [title, "Clinical Description"]))
         return doc_id
 
     def chunk(self, doc_id, text, *, v=0, active=True, strategy="s400_ctx", role="leaf", parent=None,

@@ -22,7 +22,7 @@ from pydantic import BaseModel, field_validator
 
 from agent import explanations
 from agent.explanations import Explanations, ModelResult
-from agent.guard import citations
+from agent.guard import citation_labels, citations, find_codes
 from agent.rehydrate import transcript
 from agent.state import (CONFIG, FindingEdit, FindingView, ReviewDecision, check_edits, effective_findings,
                          is_doctor_message)
@@ -125,15 +125,15 @@ def config(case_id: str) -> dict:
 def case_view(case_id: str, status: str, snapshot) -> CaseView:
     """Sync (short queries): call it from a thread in async routes. The case data comes from the live checkpoint,
     else from what Postgres kept (T139)."""
-    values = snapshot.values or case_store.get_state(case_id)
-    record = case_store.get(case_id) or {}
-    turns = case_store.turns(case_id) if record else []
-    messages = []
-    for m in values.get("messages") or transcript(turns):
-        if is_doctor_message(m):
-            messages.append(MessageView(role="user", text=m.text))
-        elif m.type == "ai" and m.text:
-            messages.append(MessageView(role="assistant", text=m.text, citations=citations([m.text])))
+    record, turns, saved = case_store.view_rows(case_id, with_state=not snapshot.values)
+    values = snapshot.values or saved
+    record = record or {}
+    shown = [m for m in values.get("messages") or transcript(turns)
+             if is_doctor_message(m) or (m.type == "ai" and m.text)]
+    labels = citation_labels([c for m in shown if m.type == "ai" for c in find_codes(m.text)])
+    messages = [MessageView(role="user", text=m.text) if is_doctor_message(m)
+                else MessageView(role="assistant", text=m.text, citations=citations([m.text], labels))
+                for m in shown]
     # While the case waits for review, its findings live in the paused analysis subgraph (T127).
     review = pending_review(snapshot) if status == "review" else None
     findings = review["findings"] if review is not None else effective_findings(values)

@@ -38,6 +38,7 @@ class Passage(BaseModel):
     disease_ids: list[str]        # chunk.disease_ids
     active: bool                  # chunk.is_active (always true in find results)
     scores: dict[str, float | None] = {}   # fused, rerank, <leg>_rank, <leg>_score
+    section_role: str | None = None        # find_sections: the role of the rule that chose it (T141)
 
 
 # A parent_child strategy searches the children and reports their parent (the key); `role <> 'parent'` because a
@@ -145,3 +146,40 @@ def find_overviews(disease_ids: list[str], sources: list[str], strategy: str | N
             {"ids": list(disease_ids), "sources": list(sources), "strategy": resolve_strategy(strategy)}).fetchall()
         passages = load_passages(conn, [r[1] for r in rows])
     return {disease_id: passages[chunk_id] for disease_id, chunk_id in rows}
+
+
+def find_sections(disease_ids: list[str], rules: list[dict], strategy: str | None = None) -> dict[str, list[Passage]]:
+    """Passages that describe each whole disease, chosen by section, not by a query (docs/summary-plan.md §2.1, T141).
+    Each rule {source, heading, chunks, role}: the first `chunks` chunks under sections whose heading path starts
+    with `heading`, in active documents of `source` that declare the code (ORPHA also reaches its Exact OMIM codes).
+    Passages come rule by rule, in document order; diseases without any are absent."""
+    if not disease_ids or not rules:
+        return {}
+    with connect() as conn:
+        keys, codes = [], []
+        for disease_id in dict.fromkeys(disease_ids):
+            for code in matched_ids(conn, disease_id):
+                keys.append(disease_id)
+                codes.append(code)
+        chosen: dict[str, list[tuple[int, str]]] = {}
+        for rule in rules:
+            rows = conn.execute(
+                """SELECT key, chunk_id FROM (
+                     SELECT key, chunk_id, row_number() OVER (PARTITION BY key ORDER BY card, doc_id, sord, cord) AS n
+                     FROM (SELECT DISTINCT ON (q.key, c.chunk_id) q.key, c.chunk_id, cardinality(d.disease_ids) AS card,
+                                  d.doc_id, s.ord AS sord, c.ord AS cord
+                           FROM unnest(%(keys)s::text[], %(codes)s::text[]) AS q(key, code)
+                           JOIN document d ON q.code = ANY(d.disease_ids) AND d.status = 'ACTIVE' AND d.source = %(source)s
+                           JOIN chunk c ON c.doc_id = d.doc_id AND c.kind = 'text' AND c.is_active
+                                       AND c.strategy = %(strategy)s AND c.role <> 'child'
+                           JOIN section s ON s.section_id = c.section_id
+                                         AND s.heading_path[1:%(depth)s] = %(heading)s::text[]
+                           ORDER BY q.key, c.chunk_id) AS found) AS ranked
+                   WHERE n <= %(chunks)s ORDER BY key, n""",
+                {"keys": keys, "codes": codes, "source": rule["source"], "strategy": resolve_strategy(strategy),
+                 "depth": len(rule["heading"]), "heading": list(rule["heading"]), "chunks": rule["chunks"]}).fetchall()
+            for key, chunk_id in rows:
+                chosen.setdefault(key, []).append((chunk_id, rule["role"]))
+        passages = load_passages(conn, [c for picks in chosen.values() for c, _ in picks])
+    return {key: [passages[c].model_copy(update={"section_role": role}) for c, role in picks]
+            for key, picks in chosen.items()}

@@ -3,14 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { useAppDispatch } from '../../redux';
 import { workspaceActions } from '../../redux/slices';
 import { Dialog, DialogSection, Icon, SourceId } from '../../shared/ui';
-import { frequencyKey } from '../../shared/api/adapters';
+import { frequencyKey, plainTitle } from '../../shared/api/adapters';
 import type { Candidate, DiseaseTrait, ExplanationPair, Finding, MatchView, SuggestionResult } from '../../shared/types';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
 
 export const isMatched = (match: MatchView) => match.kind !== 'none' && match.kind !== 'excluded';
+/** A finding's short name: its term, else its row title (never the whole source sentence, T142). */
 export const findingLabel = (finding: Finding | undefined, fallback: string) =>
-  (finding?.term ? finding.term.label : null) ?? finding?.sourceText ?? fallback;
+  finding ? (finding.term?.label ?? plainTitle(finding).name) : fallback;
 
 /** A raw hpoa frequency in words: an HPO frequency term, "n/m" patients, or the value as written. */
 function frequencyText(raw: (string | null)[], t: T): string | null {

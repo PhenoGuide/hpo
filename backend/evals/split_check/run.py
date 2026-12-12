@@ -1,7 +1,7 @@
 """Run the split check: the split step on every description, `runs` times (config.toml).
 
     python -m evals.split_check.run            # report, save evals/split_check/results/<time>.json
-    python -m evals.split_check.run --model vlm
+    python -m evals.split_check.run --model qwen4-35b-a3b
     python -m evals.split_check.run --thinking     # override phenotype/split.toml
     python -m evals.split_check.run --ids S01,S05  # only these descriptions (re-check after a prompt fix)
     python -m evals.split_check.run --from <file>  # log a saved run to Langfuse again (no model call)

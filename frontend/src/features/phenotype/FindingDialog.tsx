@@ -194,10 +194,7 @@ function Body({ serverFinding, analysisId, onClose }: { serverFinding: Finding; 
 
   return (
     <>
-      <DialogSection title={t('finding.sourceLabel')}>
-        <blockquote className="source-quote">{finding.sourceText}</blockquote>
-        <p className="finding-facts">{facts.join(' · ')}{finding.excluded && <> · <span className="finding-facts__warn">{t('finding.excluded')}</span></>}</p>
-      </DialogSection>
+      <p className="finding-facts">{facts.join(' · ')}{finding.excluded && <> · <span className="finding-facts__warn">{t('finding.excluded')}</span></>}</p>
 
       {awaitsDecision(finding) && (
         <DialogSection title={t('finding.measurement')}>

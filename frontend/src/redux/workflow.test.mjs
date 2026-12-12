@@ -135,13 +135,13 @@ try {
  });
  check('Step labels and frequency terms map to i18n keys without colons',()=>{
    assert.equal(adapters.stepLabelKey('tool:analyze_findings'),'step.tool.analyze_findings');assert.equal(adapters.stepLabelKey('split'),'step.node.split');
-   assert.equal(adapters.stepSummaryKey('tool:find_passages'),'step.summary.results');assert.equal(adapters.frequencyKey('HP:0040282'),'frequency.HP_0040282');assert.equal(adapters.frequencyKey('3/7'),null);
+   assert.equal(adapters.frequencyKey('HP:0040282'),'frequency.HP_0040282');assert.equal(adapters.frequencyKey('3/7'),null);
  });
  check('Progress rows: new id appends, same id updates in place, planning calls are not rows',()=>{
-   let items=applyStep([],{id:'a',parent_id:null,kind:'tool',key:'tool:x',status:'running',label:null,params:null,summary:null});
-   items=applyStep(items,{id:'t',parent_id:'a',kind:'tool',key:'tool:write_todos',status:'running',label:null,params:null,summary:null});
-   items=applyStep(items,{id:'a',parent_id:null,kind:'tool',key:'tool:x',status:'done',label:null,params:null,summary:{results:2}});
-   assert.equal(items.length,1);assert.equal(items[0].state,'done');assert.deepEqual(items[0].step.summary,{results:2});
+   let items=applyStep([],{id:'a',parent_id:null,kind:'tool',key:'tool:x',status:'running',label:null,params:{q:1}});
+   items=applyStep(items,{id:'t',parent_id:'a',kind:'tool',key:'tool:write_todos',status:'running',label:null,params:null});
+   items=applyStep(items,{id:'a',parent_id:null,kind:'tool',key:'tool:x',status:'done',label:null,params:null});
+   assert.equal(items.length,1);assert.equal(items[0].state,'done');assert.deepEqual(items[0].step.params,{q:1});
    assert.equal(endTurn([{kind:'step',step:items[0].step,state:'running'}],'review')[0].state,'waiting');
  });
 
@@ -164,7 +164,7 @@ try {
    const ids=items.map(i=>i.step.id);assert.equal(new Set(ids).size,ids.length);
    assert.deepEqual(ids,['call-1','n-extract','n-split','n-choose','n-check']);
    const byId=Object.fromEntries(items.map(i=>[i.step.id,i]));
-   assert.equal(byId['n-split'].state,'done');assert.deepEqual(byId['n-split'].step.summary,{items:3});assert.equal(byId['n-split'].step.parent_id,'call-1');
+   assert.equal(byId['n-split'].state,'done');assert.equal('summary' in byId['n-split'].step,false);assert.equal(byId['n-split'].step.parent_id,'call-1');
    assert.equal(byId['call-1'].state,'waiting');assert.equal(byId['n-extract'].state,'done');
  });
  check('The follow-up composer is locked while the server waits for review',()=>{assert.equal(store.getState().workspace.serverReview,true);assert.equal(selectCanChat(store.getState()),false);assert.equal(selectCanEdit(store.getState()),true);});
@@ -350,10 +350,7 @@ try {
  check('A card edit that changed the list after the summary hides that summary',()=>assert.equal(snapshotFromView(F.savedCaseView({},true)).result.summaryFor,null));
  check('A first message answered without analysis opens as the description turn with its notice',()=>{const v=snapshotFromView(F.caseView({description:null,findings:[],ranking:null,turns:[F.savedTurn(1,'message',{text:'HPO là gì?'},F.answerOnlyTurn,'done')]}));assert.equal(v.notice,'notAnalyzed');assert.equal(v.chat.length,0);assert.equal(v.description,'HPO là gì?');});
  check('A case reopened while it waits for review shows its findings and no "no findings" notice (T127)',()=>{const v=snapshotFromView(F.caseView({status:'review',ranking:null,turns:[F.savedTurn(1,'message',{text:F.DESCRIPTION},F.descriptionTurn,'review')]}));assert.equal(v.findings.length,3);assert.equal(v.notice,null);assert.equal(v.reviewPending,true);});
- {const {skipLine}=await import('../features/results/skipLine.ts');const words={'assertion.ABSENT':'Không có biểu hiện','subject.FAMILY':'Tiền sử gia đình','skipReason.not_fetal':'không phải biểu hiện của thai','skipReason.absent_checked':'chỉ dùng để đối chiếu'};const tt=(k,o)=>words[k]??o?.defaultValue??k;
- const fam={...adapters.toFinding(F.findingViews[1]),subject:'FAMILY'};
- check('A skipped finding always shows its state next to its reason (T129)',()=>{assert.equal(skipLine({phrase:'bố mẹ cùng huyết thống',hpoId:null,reason:'not_fetal',findingId:'f2',assertion:'ABSENT'},fam,tt),'Không có biểu hiện · không phải biểu hiện của thai');assert.equal(skipLine({phrase:'x',hpoId:null,reason:'lý do cũ',findingId:null,assertion:null},undefined,tt),'lý do cũ');});
- check('A result lists the terms the ranking used with their findings (T129)',()=>{const r=adapters.toResult(F.ranking,[],{analysisId:'a',description:''});assert.deepEqual(r.terms.map(x=>[x.label,x.findingIds]),[['Hypoplastic fetal nasal bone',['f1']]]);assert.equal(r.skipped[0].assertion,'ABSENT');});}
+ check('A result lists the terms the ranking used with their findings (T129)',()=>{const r=adapters.toResult(F.ranking,[],{analysisId:'a',description:''});assert.deepEqual(r.terms.map(x=>[x.label,x.findingIds]),[['Hypoplastic fetal nasal bone',['f1']]]);assert.equal(r.skipped[0].assertion,'ABSENT');});
  check('A conflict reaches the candidate with the disease term and its sources (T130)',()=>{const rk=structuredClone(F.ranking);rk.suggestions[0].conflicts=[{query_hpo_id:'HP:0001629',finding_ids:['f2'],disease_hpo_id:'HP:0001629',disease_label_en:'Ventricular septal defect',frequency_raw:['HP:0040282'],evidence:['PCS'],references:[['PMID:1']]}];const r=adapters.toResult(rk,[],{analysisId:'a',description:''});assert.deepEqual(r.candidates[0].conflicts.map(c=>[c.findingIds,c.diseaseLabel,c.references]),[[['f2'],'Ventricular septal defect',[['PMID:1']]]]);assert.deepEqual(r.candidates[1].conflicts,[]);});
 check('Two absent findings hitting one disease term are one conflict row',()=>{const rk=structuredClone(F.ranking);rk.suggestions[0].conflicts=[{query_hpo_id:'HP:0001320',finding_ids:['f1'],disease_hpo_id:'HP:0002334',disease_label_en:'Agenesis of cerebellar vermis',frequency_raw:['HP:0040281'],evidence:['TAS'],references:[['ORPHA:1']]},{query_hpo_id:'HP:0002334',finding_ids:['f2'],disease_hpo_id:'HP:0002334',disease_label_en:'Agenesis of cerebellar vermis',frequency_raw:['HP:0040281'],evidence:['TAS'],references:[['ORPHA:1']]}];const r=adapters.toResult(rk,[],{analysisId:'a',description:''});assert.deepEqual(r.candidates[0].conflicts.map(c=>[c.queryHpoIds,c.findingIds,c.diseaseHpoId]),[[['HP:0001320','HP:0002334'],['f1','f2'],'HP:0002334']]);});
  check('A review whose server checkpoint expired says so, is not pending, and gives the description back (T139)',()=>{const v=snapshotFromView(F.caseView({status:'idle',review_expired:true,description:'Mô tả cũ.',ranking:null,turns:[F.savedTurn(1,'message',{text:F.DESCRIPTION,whole_description:true},F.descriptionTurn,'review')]}));assert.equal(v.notice,'reviewExpired');assert.equal(v.reviewPending,false);assert.equal(v.description,F.DESCRIPTION);assert.equal(v.reviewProgress[0].state,'waiting');});
@@ -363,7 +360,8 @@ check('A case still waiting for review keeps its waiting row; a resolved one sho
  check('"Cần rà soát" counts only findings still waiting for the clinician (T134 (6))',()=>{assert.equal(adapters.needsDoctor(base,undefined),true);assert.equal(adapters.needsDoctor(base,{finding_id:'f3',assertion:'ABSENT'}),false);assert.equal(adapters.needsDoctor({...meas,assertion:'ABSENT'},undefined),false);assert.equal(adapters.needsDoctor({...meas,assertion:'UNCERTAIN'},undefined),true);assert.equal(adapters.needsDoctor(adapters.toFinding(F.findingViews[0]),undefined),false);});}
  serverList=[listed('case-9','Ca đã lưu'),listed('case-1','Ca đang làm')];store.dispatch(historyActions.loadRequested());await until(()=>store.getState().history.entries.length===2);
  respond('getCase',savedView);const exCalls=callsOf('explanations').length;
- store.dispatch(historyActions.openRequested('case-9'));await until(()=>store.getState().workspace.caseId==='case-9');await until(()=>callsOf('explanations').length===exCalls+1);
+ store.dispatch(historyActions.openRequested('case-9'));const openingWhileLoading=store.getState().history.openingId;await until(()=>store.getState().workspace.caseId==='case-9');await until(()=>callsOf('explanations').length===exCalls+1);
+ check('A saved case shows it is loading until it opens',()=>{assert.equal(openingWhileLoading,'case-9');assert.equal(store.getState().history.openingId,null);});
  check('Opening a saved case restores every area and asks for its (cached) explanations',()=>{const s=store.getState();assert.equal(s.history.activeId,'case-9');assert.equal(s.workspace.title,'Ca đã lưu');assert.equal(s.workspace.description,'Mô tả gốc của bác sĩ.');assert.equal(s.analysis.status,'complete');assert.equal(s.chat.messages.length,2);assert.deepEqual(s.phenotype.edits,snap.edits);assert.equal(s.phenotype.notesArchive.length,1);assert.equal(lastCall('explanations').caseId,'case-9');});
  const renameRevision=store.getState().phenotype.revision;store.dispatch(workspaceActions.titleChanged('Ca đã mở lại'));await until(()=>lastCall('renameCase')?.title==='Ca đã mở lại');
  check('Header renaming sends the title for the open case and does not invalidate analysis',()=>{assert.equal(lastCall('renameCase').caseId,'case-9');assert.equal(store.getState().phenotype.revision,renameRevision);});
@@ -380,7 +378,7 @@ check('A case still waiting for review keeps its waiting row; a resolved one sho
  store.dispatch(request('switch-race'));await pause(10);store.dispatch(historyActions.openRequested('case-9'));await until(()=>store.getState().workspace.caseId==='case-9');await pause(20);
  check('Switching cases cancels pending work and aborts its stream',()=>{assert.equal(aborted.length,abortedBeforeSwitch+1);assert.equal(store.getState().history.activeId,'case-9');assert.equal(store.getState().analysis.requestId,null);});
  const beforeMissing=store.getState().workspace;respond('getCase',apiError(404,'case_not_found','gone'));store.dispatch(historyActions.openRequested('case-gone'));await until(()=>store.getState().analysis.error==='notice.caseExpired');
- check('Opening a case deleted elsewhere tells the doctor and keeps the open case',()=>assert.equal(store.getState().workspace,beforeMissing));
+ check('Opening a case deleted elsewhere tells the doctor and keeps the open case',()=>{assert.equal(store.getState().workspace,beforeMissing);assert.equal(store.getState().history.openingId,null);});
  respond('deleteCase',apiError(409,'case_busy','busy'));store.dispatch(historyActions.removed('case-1'));await until(()=>lastCall('deleteCase')?.caseId==='case-1'&&store.getState().analysis.error==='error.caseBusy');
  check('A case busy on the server is not deleted and comes back in the list',()=>assert.ok(store.getState().history.entries.some(e=>e.id==='case-1')));
  store.dispatch(historyActions.removed('case-9'));await until(()=>!store.getState().history.entries.some(e=>e.id==='case-9')&&lastCall('deleteCase').caseId==='case-9');
@@ -399,7 +397,7 @@ check('A case still waiting for review keeps its waiting row; a resolved one sho
  respond('sendMessage',apiError(409,'case_busy','busy'));await analyze('busy');
  check('409 case_busy shows the busy message',()=>assert.equal(store.getState().analysis.error,'error.caseBusy'));
  respond('sendMessage',apiError(409,'case_waiting_review','waiting'));
- respond('review',[{event:'step',data:{id:'x',parent_id:null,kind:'tool',key:'tool:analyze_findings',status:'running',label:null,params:null,summary:null}},{event:'review',data:{findings:F.findingViews}}],[{event:'review',data:{findings:F.findingViews}}]);
+ respond('review',[{event:'step',data:{id:'x',parent_id:null,kind:'tool',key:'tool:analyze_findings',status:'running',label:null,params:null}},{event:'review',data:{findings:F.findingViews}}],[{event:'review',data:{findings:F.findingViews}}]);
  await analyze('cancel-twice');
  check('A review that cannot be cancelled ends the analysis with a general error',()=>{assert.equal(store.getState().analysis.error,'common.error');assert.deepEqual(calls.slice(-4).map(c=>c.method+(c.decision?':'+c.decision.action:'')),['sendMessage','review:cancel','review:cancel','getCase']);});
  respond('review',new TypeError('Failed to fetch'));respond('getCase',apiError(502,'unknown','Bad Gateway'));

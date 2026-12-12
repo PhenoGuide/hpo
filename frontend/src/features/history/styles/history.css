@@ -185,3 +185,15 @@
 .conversation-confirm__no { color: var(--text-muted); }
 .conversation-confirm__yes:hover, .conversation-confirm__yes:focus-visible,
 .conversation-confirm__no:hover, .conversation-confirm__no:focus-visible { background: var(--surface); }
+
+/* A saved case is loading: the row the clinician clicked shows it until the case opens. */
+.conversation-row--opening {
+  background: var(--surface-hover);
+}
+
+.conversation-row--opening .button-spinner {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--text-secondary);
+}

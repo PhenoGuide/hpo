@@ -1,4 +1,4 @@
-"""Figure description (vlm) and image vector (vl-embedding), cached by image content (docs/ingestion-plan.md §6).
+"""Figure description (figure_model) and image vector (vl-embedding), cached by image content (docs/ingestion-plan.md §6).
 
 Cache keys: figure_description (image sha256, model, PROMPT_VERSION); figure_embedding (image sha256, model).
 Re-ingesting or rechunking never calls a model again for an image already seen.
@@ -34,7 +34,7 @@ def with_retries(call):
 
 
 def describe(conn, image_path: str) -> str | None:
-    """Cached vlm description; None when every attempt failed (the chunk then embeds only context + caption)."""
+    """Cached figure_model description; None when every attempt failed (the chunk then embeds only context + caption)."""
     sha, model = sha256(absolute(image_path)), INGEST["figure_model"]
     row = conn.execute("SELECT description FROM figure_description WHERE image_sha256 = %s AND model = %s"
                        " AND prompt_version = %s", (sha, model, PROMPT_VERSION)).fetchone()

@@ -1,7 +1,7 @@
 """Cut a ParsedDocument into chunks (docs/ingestion-plan.md §5, T61). Pure: no DB, no model calls.
 
 Every chunk has two texts: `display_text` (verbatim, shown to the doctor) and `embed_text` (what is embedded:
-context line + content). Figure descriptions from `vlm` only ever go into `embed_text` (principle #1).
+context line + content). Figure descriptions from `figure_model` only ever go into `embed_text` (principle #1).
 """
 
 import re
@@ -136,7 +136,7 @@ def table_parts(table: Table, prefix: str, max_tokens: int, count=count_tokens) 
 
 # ---- figures ------------------------------------------------------------------------------------
 def figure_texts(figure: Figure, prefix: str, description: str | None) -> tuple[str, str]:
-    """Rule 5: display = original caption only; embed = context, caption, then the vlm description."""
+    """Rule 5: display = original caption only; embed = context, caption, then the figure_model description."""
     body = [x for x in (figure.caption, f"Figure description: {description}" if description else "") if x]
     return figure.caption, _with_prefix(prefix, "\n".join(body))
 

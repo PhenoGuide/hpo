@@ -1,0 +1,6 @@
+# Postgres connection pool (core/db.py). Each new TLS connection to the shared Railway database costs ~0.5 s, so a
+# process keeps its connections open and lends them out.
+min_size = 1                # connections kept open while idle
+max_size = 10               # concurrent borrowers beyond this wait (API threads, the ingest worker)
+max_idle_seconds = 300      # an idle connection above min_size is closed after this
+wait_timeout_seconds = 30   # a borrower waiting longer than this gets an error
