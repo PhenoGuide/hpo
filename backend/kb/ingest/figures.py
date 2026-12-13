@@ -1,16 +1,14 @@
-"""Figure description (figure_model) and image vector (vl-embedding), cached by image content (docs/ingestion-plan.md §6).
+"""Figure description (figure_model), cached by image content (docs/ingestion-plan.md §6; image vectors removed, T144).
 
-Cache keys: figure_description (image sha256, model, PROMPT_VERSION); figure_embedding (image sha256, model).
+Cache key: figure_description (image sha256, model, PROMPT_VERSION).
 Re-ingesting or rechunking never calls a model again for an image already seen.
 The description only goes into embed_text (principle #1: never shown, never used as evidence).
 """
 
 import hashlib
-import json
 import time
 from pathlib import Path
 
-from core.embedding import embed_image
 from core.llm import describe_image
 from kb.ingest.config import INGEST
 from kb.ingest.fetch import sha256
@@ -49,22 +47,6 @@ def describe(conn, image_path: str) -> str | None:
     return text
 
 
-def image_vector(conn, image_path: str) -> list[float]:
-    """Cached vl-embedding vector of the image; raises after the retries (the job is retried later)."""
-    sha, model = sha256(absolute(image_path)), INGEST["visual_model"]
-    row = conn.execute("SELECT embedding::text FROM figure_embedding WHERE image_sha256 = %s AND model = %s",
-                       (sha, model)).fetchone()
-    if row:
-        return json.loads(row[0])
-    vector = with_retries(lambda: embed_image(
-        absolute(image_path), model=model, instruction=INGEST["visual_document_instruction"],
-        timeout=INGEST["visual_timeout"]))
-    conn.execute("INSERT INTO figure_embedding (image_sha256, model, embedding) VALUES (%s, %s, %s::halfvec)"
-                 " ON CONFLICT DO NOTHING", (sha, model, str(vector)))
-    conn.commit()
-    return vector
-
-
-def figure_data(conn, image_paths: list[str]) -> dict[str, tuple[str | None, list[float]]]:
-    """{image_path: (description, image vector)} for the distinct image files of one document."""
-    return {p: (describe(conn, p), image_vector(conn, p)) for p in dict.fromkeys(image_paths)}
+def figure_data(conn, image_paths: list[str]) -> dict[str, str | None]:
+    """{image_path: description} for the distinct image files of one document."""
+    return {p: describe(conn, p) for p in dict.fromkeys(image_paths)}

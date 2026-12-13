@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from core import embedding, llm
+from core import llm
 from core.image import data_url
 from kb.ingest.chunking import PARAGRAPH_JOIN, chunk_document, count_tokens, strategy
 from kb.ingest.model import Figure, Paragraph, ParsedDocument, Section, Table
@@ -158,27 +158,3 @@ def test_describe_image_returns_none_after_failures(monkeypatch, tmp_path):
     assert llm.describe_image(jpg, "describe", model="qwen4-35b-a3b", timeout=1) is None
     assert len(calls) == llm.ATTEMPTS
 
-
-def test_visual_embedding_request_body(monkeypatch, tmp_path):
-    jpg = tmp_path / "x.jpg"
-    Image.new("RGB", (4, 4)).save(jpg)
-    sent = {}
-
-    class Embeddings:
-        def create(self, **kw):
-            sent.update(kw)
-            return type("R", (), {"data": [type("D", (), {"embedding": [0.1] * 3})()]})()
-
-    class Client:
-        embeddings = Embeddings()
-
-        def with_options(self, **kw):
-            return self
-
-    monkeypatch.setattr(embedding, "_client", lambda: Client())
-    assert embedding.embed_image(jpg, model="vl", instruction="doc", timeout=1) == [0.1] * 3
-    messages = sent["extra_body"]["messages"]
-    assert sent["input"] == [""] and messages[0] == {"role": "system", "content": "doc"}
-    assert messages[1]["content"][0]["type"] == "image_url"
-    embedding.embed_visual_query("q", model="vl", instruction="query", timeout=1)
-    assert sent["extra_body"]["messages"][1]["content"] == [{"type": "text", "text": "q"}]

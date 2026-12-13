@@ -1,5 +1,7 @@
 """E5 (docs/evidence-impl-plan.md task 5): dataset rules, metrics, judge reuse. No gateway."""
 
+import pytest
+
 from evals.e5 import dataset, run
 from evals.e5.run import Judgement, Judgements, score, sha1
 
@@ -45,3 +47,32 @@ def test_judge_table_reused_across_configs(monkeypatch):
     run.judge(rows, [{"items": {"p1": {"hits": [hit("same"), hit("other")]}}}], table)
     run.judge(rows, [{"items": {"p1": {"hits": [hit("same")]}}}], table)
     assert len(calls) == 1 and set(table["p1"]) == {sha1("same"), sha1("other")}
+
+
+def test_rejudge_keeps_agent_labels(monkeypatch):
+    from evals.e5 import calibrate
+
+    pairs = dataset.load_rows()[:2]
+    entries = [{"id": f"{p['id']}:{i}", "chunk_id": i, "display_text": f"text {p['id']} {i}", "judge": True,
+                "agent": True, "agent2": False, "tiebreak": True, "final": True} for p in pairs for i in range(3)]
+    batches = []
+
+    def fake(row, batch):
+        batches.append((row["id"], len(batch)))
+        return {sha1(e["display_text"]): False for e in batch}
+    monkeypatch.setattr(run, "_judge_batch", fake)
+    calibrate.rejudge(entries)
+    assert sorted(batches) == sorted((p["id"], 3) for p in pairs)       # one request per pair
+    assert all(e["judge"] is False and e["judge_model"] == dataset.CONFIG["judge_model"] for e in entries)
+    assert all(e["agent"] and e["final"] for e in entries)
+
+
+def test_rejudge_saves_nothing_when_a_batch_fails(monkeypatch):
+    from evals.e5 import calibrate
+
+    pair = dataset.load_rows()[0]
+    entries = [{"id": f"{pair['id']}:0", "chunk_id": 0, "display_text": "t", "judge": True}]
+    monkeypatch.setattr(run, "_judge_batch", lambda row, batch: {})
+    with pytest.raises(SystemExit):
+        calibrate.rejudge(entries)
+    assert entries[0]["judge"] is True and "judge_model" not in entries[0]

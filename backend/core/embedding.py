@@ -1,18 +1,14 @@
-"""bge-m3 calls shared by every user: indexing (hpo_name, later chunks) and query time.
+"""Gateway calls for retrieval, shared by every user: indexing (hpo_name, chunks) and query time.
 
-    bge-m3          one 1024-d vector per text       -> embed_texts()
-    bge-m3-colbert  one unit vector per token        -> colbert(), scored with maxsim()
+    bge-m3          one 1024-d vector per text          -> embed_texts()
+    qwen3-reranker  relevance of documents to a query   -> rerank() (T144)
 """
 
 import os
 from functools import lru_cache
 
-import numpy as np
+import httpx
 from openai import OpenAI
-
-from core.image import data_url
-
-COLBERT_MODEL = os.environ["COLBERT_MODEL"]
 
 
 @lru_cache(maxsize=1)
@@ -25,30 +21,19 @@ def embed_texts(texts: list[str], model: str | None = None) -> list[list[float]]
     return [d.embedding for d in data]
 
 
-def colbert(texts: list[str]) -> list[np.ndarray]:
-    # the gateway rejects the SDK's default base64 encoding for multi-vector models
-    data = _client().embeddings.create(model=COLBERT_MODEL, input=texts, encoding_format="float").data
-    return [np.asarray(d.embedding, dtype=np.float32) for d in sorted(data, key=lambda d: d.index)]
-
-
-def maxsim(query: np.ndarray, passage: np.ndarray) -> float:
-    """ColBERT late interaction in [0, 1]: each query token's best cosine in the passage, averaged."""
-    return float((query @ passage.T).max(axis=1).mean())
-
-
-def _visual(part: dict, *, model: str, instruction: str, timeout: float) -> list[float]:
-    """Multimodal embedding through vLLM's chat-style /embeddings body (ingestion-plan.md §6)."""
-    data = _client().with_options(timeout=timeout).embeddings.create(
-        model=model, input=[""], encoding_format="float",
-        extra_body={"messages": [{"role": "system", "content": instruction},
-                                 {"role": "user", "content": [part]}]}).data
-    return data[0].embedding
-
-
-def embed_image(image_path, *, model: str, instruction: str, timeout: float) -> list[float]:
-    return _visual({"type": "image_url", "image_url": {"url": data_url(image_path)}},
-                   model=model, instruction=instruction, timeout=timeout)
-
-
-def embed_visual_query(text: str, *, model: str, instruction: str, timeout: float) -> list[float]:
-    return _visual({"type": "text", "text": text}, model=model, instruction=instruction, timeout=timeout)
+def rerank(query: str, documents: list[str], timeout: float) -> list[float]:
+    """relevance_score of each document, in the order of `documents` (LiteLLM /rerank, Cohere-shaped answer
+    `results[{index, relevance_score}]`). One retry, then raise: no silent fallback, like embed_texts."""
+    body = {"model": os.environ["RERANK_MODEL"], "query": query, "documents": documents}
+    headers = {"Authorization": f"Bearer {os.environ['LLM_API_KEY']}"}
+    for attempt in range(2):
+        try:
+            response = httpx.post(f"{os.environ['LLM_BASE_URL'].rstrip('/')}/rerank", json=body, headers=headers,
+                                  timeout=timeout)
+            response.raise_for_status()
+            break
+        except httpx.HTTPError:
+            if attempt:
+                raise
+    scores = {r["index"]: r["relevance_score"] for r in response.json()["results"]}
+    return [scores[i] for i in range(len(documents))]   # a missing index raises KeyError

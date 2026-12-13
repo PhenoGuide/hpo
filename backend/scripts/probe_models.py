@@ -4,6 +4,7 @@ Gates (exit 1 if any fails):
   * structured output: week-3 example -> 4 mentions, spans verbatim, assertion/assessment as expected
   * tool calling through Deep Agents: direct tool call, and delegation via `task` to a subagent
   * bge-m3: 1024 dims; Vietnamese term closer to its English HPO label than to an unrelated one
+  * reranker (RERANK_MODEL, T144): "thông liên thất" puts Ventricular septal defect above two other terms (1 request)
 Each LLM gate runs per model, with thinking off and on; latency is printed, not gated.
 
 Run: make probe                       # every model in core/llm_models.toml
@@ -18,6 +19,7 @@ import tomllib
 from pathlib import Path
 from typing import Literal
 
+import httpx
 from deepagents import create_deep_agent
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
@@ -26,7 +28,7 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 
 BASE_URL, API_KEY = os.environ["LLM_BASE_URL"], os.environ["LLM_API_KEY"]
-EMBEDDING_MODEL = os.environ["EMBEDDING_MODEL"]
+EMBEDDING_MODEL, RERANK_MODEL = os.environ["EMBEDDING_MODEL"], os.environ["RERANK_MODEL"]
 MODEL_PARAMS = tomllib.loads((Path(__file__).parents[1] / "core" / "llm_models.toml").read_text())
 
 REPORT = (
@@ -169,9 +171,28 @@ def probe_embedding() -> None:
           f"{cosine(m, vi_ok):.3f} vs {cosine(m, vi_bad):.3f} (en label {cosine(m, en):.3f})")
 
 
+def probe_reranker() -> None:
+    documents = ["Atrial septal defect", "Ventricular septal defect", "Cleft palate"]
+    t0 = time.perf_counter()
+    try:
+        response = httpx.post(f"{BASE_URL.rstrip('/')}/rerank", headers={"Authorization": f"Bearer {API_KEY}"},
+                              json={"model": RERANK_MODEL, "query": "thông liên thất", "documents": documents},
+                              timeout=60)
+        response.raise_for_status()
+        scores = {r["index"]: r["relevance_score"] for r in response.json()["results"]}
+    except Exception as exc:  # noqa: BLE001 - a probe reports, it does not crash
+        check("reranker returns a score per document", False, repr(exc)[:200])
+        return
+    check("reranker returns a score per document", set(scores) == {0, 1, 2},
+          f"{scores}, {time.perf_counter() - t0:.2f}s")
+    check("  VSD above ASD and cleft palate", len(scores) == 3 and scores[1] > max(scores[0], scores[2]))
+
+
 if __name__ == "__main__":
     print("== embedding")
     probe_embedding()
+    print("== reranker")
+    probe_reranker()
     for model in sys.argv[1:] or list(MODEL_PARAMS):
         for thinking in (False, True):
             label = f"{model}/thinking={'on' if thinking else 'off'}: "

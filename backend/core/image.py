@@ -1,4 +1,4 @@
-"""Images sent to gateway models as base64 data URLs (describe_image, embed_image)."""
+"""Images sent to gateway models as base64 data URLs (describe_image)."""
 
 import base64
 import io

@@ -1,15 +1,18 @@
 # Search profiles for kb.search.engine (docs/retrieval-plan.md §5).
 # A profile = which legs run (depth = rows fetched, weight = RRF weight), RRF constant,
-# prior weights per label, optional ColBERT rerank of the top N. One leg => RRF keeps that leg's order.
+# prior weights per label, optional rerank of the top N (reranker RERANK_MODEL, T144). One leg => RRF keeps that
+# leg's order.
 # Starting values are conventions (RRF k = 60) or guesses; E1 picks the default.
 
-hpo_default = "hpo_rrf_prior"  # chosen by E1 2026-11-10 (decisions T24); profile search_hpo uses when none is given
+hpo_default = "hpo_rrf_prior_rerank30"  # profile search_hpo uses when none is given; E1-dev 2026-12-13 (T144): hard
+# hit@10 +0.083 [+0.028, +0.147] over hpo_rrf_prior (chosen 2026-11-10, T24)
 hpo_vi_label_sources = ["doctor", "claude", "chatgpt"]  # which Vietnamese name to show, first found wins
 literature_profile = "doc_rrf_lexical"   # profile of find_passages (docs/evidence-plan.md §3); E5-dev chose it (T83)
 literature_query_kinds = ["label"]       # hpo_name.kind values that build the query of a pair; E5-dev kept it over ["label", "exact_syn"] (T83)
-# Every dense/visual leg: an HNSW iterative scan stops after this many tuples; must exceed the number of chunks
+# Every dense leg: an HNSW iterative scan stops after this many tuples; must exceed the number of chunks
 # (60,409 on 2026-11-21). T80: equal to an exact scan.
 hnsw_max_scan_tuples = 1000000
+rerank_timeout_s = 60     # one /rerank request per search (T144)
 
 [hpo_dense]
 legs.dense = { depth = 100 }
@@ -28,26 +31,13 @@ legs.trigram = { depth = 100, weight = 1.0, function = "word_similarity", thresh
 rrf_k = 60
 prior = { hpo_prenatal_branch = 0.3, hpoa_onset = 0.3, g14_assumption = 0.1 }  # T17c
 
-[hpo_rrf_prior_colbert]
+# T144: hpo_rrf_prior, then the reranker reorders the top 30.
+[hpo_rrf_prior_rerank30]
 legs.dense = { depth = 100, weight = 1.0 }
 legs.trigram = { depth = 100, weight = 1.0, function = "word_similarity", threshold = 0.3 }
 rrf_k = 60
 prior = { hpo_prenatal_branch = 0.3, hpoa_onset = 0.3, g14_assumption = 0.1 }
-rerank = { method = "colbert", top = 30 }
-
-[hpo_rrf_prior_colbert10]
-legs.dense = { depth = 100, weight = 1.0 }
-legs.trigram = { depth = 100, weight = 1.0, function = "word_similarity", threshold = 0.3 }
-rrf_k = 60
-prior = { hpo_prenatal_branch = 0.3, hpoa_onset = 0.3, g14_assumption = 0.1 }
-rerank = { method = "colbert", top = 10 }
-
-[hpo_rrf_prior_colbert20]
-legs.dense = { depth = 100, weight = 1.0 }
-legs.trigram = { depth = 100, weight = 1.0, function = "word_similarity", threshold = 0.3 }
-rrf_k = 60
-prior = { hpo_prenatal_branch = 0.3, hpoa_onset = 0.3, g14_assumption = 0.1 }
-rerank = { method = "colbert", top = 20 }
+rerank = { top = 30 }
 
 # Literature passages (docs/evidence-plan.md §3). Corpus DOC_CHUNKS in kb/search/literature.py.
 [doc_rrf]
@@ -60,17 +50,3 @@ legs.dense = { depth = 50, weight = 1.0 }
 legs.fulltext = { depth = 50, weight = 1.0 }
 rrf_k = 60
 require_leg = "fulltext"     # T81: keeps 71/73 supporting passages, drops 73% of the others
-
-[doc_rrf_lexical_visual]
-legs.dense = { depth = 50, weight = 1.0 }
-legs.fulltext = { depth = 50, weight = 1.0 }
-legs.visual = { depth = 20, weight = 1.0 }
-rrf_k = 60
-require_leg = "fulltext"
-
-[doc_rrf_lexical_colbert]
-legs.dense = { depth = 50, weight = 1.0 }
-legs.fulltext = { depth = 50, weight = 1.0 }
-rrf_k = 60
-require_leg = "fulltext"
-rerank = { method = "colbert", top = 30 }

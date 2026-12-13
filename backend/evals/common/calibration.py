@@ -51,10 +51,13 @@ def save(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in rows), encoding="utf-8")
 
 
-def cli(path: Path, fields: tuple[str, ...], sample: Callable[[Path], None]) -> None:
-    """The `sample|blind|final|kappa` commands of an eval's calibrate module; `fields` are what the blind agents see."""
+def cli(path: Path, fields: tuple[str, ...], sample: Callable[[Path], None],
+        rejudge: Callable[[list[dict]], None] | None = None) -> None:
+    """The `sample|blind|final|kappa` commands of an eval's calibrate module; `fields` are what the blind agents see.
+    `rejudge` (when the module gives one) sets `judge` and `judge_model` of every row with the current judge, keeping
+    the agents' labels (they do not depend on the judge); the rows are then saved and `kappa` is reported."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("sample", "blind", "final", "kappa"))
+    parser.add_argument("command", choices=("sample", "blind", "final", "kappa") + (("rejudge",) if rejudge else ()))
     parser.add_argument("--from", dest="source", type=Path)
     parser.add_argument("--disagreements", action="store_true", help="blind: only rows where the two agents disagree")
     args = parser.parse_args()
@@ -71,5 +74,10 @@ def cli(path: Path, fields: tuple[str, ...], sample: Callable[[Path], None]) -> 
         finalize(rows)
         save(path, rows)
         print(f"{path}: final set on {len(rows)} rows")
+    elif args.command == "rejudge":
+        rows = load(path)
+        rejudge(rows)
+        save(path, rows)
+        report(rows)
     else:
         report(load(path))

@@ -143,16 +143,6 @@ def test_parent_child_returns_parent_text(rows, embeds):
     assert p.chunk_id == parent and p.display_text.startswith("PARENT TEXT")
 
 
-def test_visual_leg_only_image_chunks(rows, embeds, monkeypatch):
-    a = rows.doc([D1])
-    with_image = rows.chunk(a, NT_TEXT + " Figure 1.", image=True)
-    without = rows.chunk(a, NT_TEXT)
-    commit(rows)
-    monkeypatch.setattr(engine, "embed_visual_query", lambda text, **kw: vec(0, 2048))
-    found = {p.chunk_id: p for p in find_passages(D1, hpo_id=NT, profile="doc_rrf_lexical_visual")}
-    assert "visual_rank" in found[with_image].scores and "visual_rank" not in found[without].scores
-
-
 @pytest.mark.parametrize("request_", [PassageRequest(D1), PassageRequest(D1, hpo_id=NT, topic="x")])
 def test_exactly_one_of_hpo_id_topic(request_):
     with pytest.raises(ValueError):

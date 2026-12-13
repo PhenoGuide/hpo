@@ -4,14 +4,17 @@
     python -m evals.e5.calibrate blind [--disagreements]            # the rows without any label (for the agents)
     python -m evals.e5.calibrate final                              # final = agreed label, else the tie-breaker's
     python -m evals.e5.calibrate kappa                              # agreement and Cohen's kappa, judge vs final
+    python -m evals.e5.calibrate rejudge                            # judge the same rows again with judge_model
+                                                                    # (one request per pair, ≤ 40), then kappa
 """
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from evals.common.calibration import cli, save
-from evals.e5.dataset import load_rows
+from evals.e5.dataset import CONFIG, load_rows, sha1
 
 HERE = Path(__file__).parent
 CALIBRATION = HERE / "calibration.jsonl"
@@ -35,5 +38,28 @@ def sample(source: Path) -> None:
     print(f"{CALIBRATION}: {len(chosen)} rows")
 
 
+def rejudge(entries: list[dict]) -> None:
+    """The judge of evals.e5.run on the calibration rows, batched by pair (id = '<pair id>:<sha1 prefix>'); a row
+    left unjudged stops the command before anything is saved."""
+    from evals.e5.run import _judge_batch   # imports the search stack; only this command needs it
+
+    rows = {r["id"]: r for r in load_rows()}
+    by_pair: dict[str, list[dict]] = {}
+    for e in entries:
+        by_pair.setdefault(e["id"].split(":")[0], []).append(e)
+    jobs = [(pid, group[i:i + CONFIG["judge_batch"]]) for pid, group in by_pair.items()
+            for i in range(0, len(group), CONFIG["judge_batch"])]
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda job: (job[1], _judge_batch(rows[job[0]], job[1])), jobs))
+    missing = [e["id"] for batch, labels in results for e in batch if sha1(e["display_text"]) not in labels]
+    if missing:
+        raise SystemExit(f"judge failed on {missing}; nothing saved")
+    for batch, labels in results:
+        for e in batch:
+            e["judge"], e["judge_model"] = labels[sha1(e["display_text"])], CONFIG["judge_model"]
+    print(f"{len(jobs)} requests to {CONFIG['judge_model']}. Note: the {len(entries)} rows were sampled by the labels of "
+          f"the judge that drew them ({PER_SIDE} true, {PER_SIDE} false), not of this one.")
+
+
 if __name__ == "__main__":
-    cli(CALIBRATION, FIELDS, sample)
+    cli(CALIBRATION, FIELDS, sample, rejudge)

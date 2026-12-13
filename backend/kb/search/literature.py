@@ -50,7 +50,6 @@ DOC_CHUNKS = Corpus(
     text="c.display_text",
     embedding="c.embedding",
     tsv="c.tsv",
-    image_embedding="c.image_embedding",
     where="c.is_active AND c.strategy = %(strategy)s AND c.role <> 'parent' AND c.disease_ids && %(disease_ids)s",
 )
 

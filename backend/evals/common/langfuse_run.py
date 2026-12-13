@@ -8,7 +8,7 @@ Each eval set is one Langfuse experiment (`EXPERIMENTS`). Each run of it is name
     <set> · <split> · <config> · <stamp> @ <git>        e.g.  E3 · dev · ppo · 2026-11-24T162543 @ cafdd7c
 
 where <stamp> is the name of the saved result file under evals/<set>/results/ (the file a run can be rescored
-from), or the time of the run when the set saves no file (E1 search). Every run carries the same metadata keys:
+from, or E1 search's per-item record), or the time of the run when no file is given. Every run carries the same metadata keys:
 eval, split, git, result_file, plus what is specific to the set (prompt versions, models, config).
 """
 
@@ -30,6 +30,7 @@ EXPERIMENTS = {   # eval id -> (short label used in run names, experiment name)
     "E3": ("E3", "E3 · ranking of simulated patients"),
     "E4": ("E4", "E4 · explanations"),
     "E5": ("E5", "E5 · passage search"),
+    "E6": ("E6", "E6 · summary after ranking"),
 }
 
 

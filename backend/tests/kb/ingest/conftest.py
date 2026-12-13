@@ -1,6 +1,6 @@
 """Shared fixtures for phase 6 tests (docs/ingestion-plan.md Appendix D).
 
-- No gateway: text embedding, figure description and image embedding are replaced.
+- No gateway: text embedding and figure description are replaced.
 - The dev DB is shared: every test creates its own ingest_run, uses source_ref 'TEST:…', runs the worker with
   --once --run, and deletes what it created afterwards, even when it fails.
 """
@@ -21,8 +21,8 @@ FIX = Path(__file__).parent / "fixtures"
 
 @pytest.fixture
 def fake_models(monkeypatch):
-    """Deterministic stand-ins; figure functions are replaced whole so no fake row reaches the caches."""
-    calls = {"embed": 0, "describe": 0, "image": 0}
+    """Deterministic stand-ins; the figure function is replaced whole so no fake row reaches the cache."""
+    calls = {"embed": 0, "describe": 0}
 
     def embed_texts(texts, model=None):
         calls["embed"] += 1
@@ -32,13 +32,8 @@ def fake_models(monkeypatch):
         calls["describe"] += 1
         return "A test description."
 
-    def image_vector(conn, path):
-        calls["image"] += 1
-        return [0.01] * 2048
-
     monkeypatch.setattr(pipeline, "embed_texts", embed_texts)
     monkeypatch.setattr(figures, "describe", describe)
-    monkeypatch.setattr(figures, "image_vector", image_vector)
     monkeypatch.setitem(INGEST, "retry_delay_seconds", 0)
     monkeypatch.setitem(INGEST, "embed_retry_waits", [0, 0])
     return calls

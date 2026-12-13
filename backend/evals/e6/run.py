@@ -103,6 +103,10 @@ def values_of(row: dict) -> dict:
     return values
 
 
+# One event loop for the whole run: langchain_openai shares one async HTTP client per process, and a client
+# used under a loop that asyncio.run already closed fails on the next case ('Event loop is closed').
+LOOP = asyncio.new_event_loop()
+
 def run_case(row: dict, read_only: bool) -> dict:
     values = values_of(row)
     t0 = time.perf_counter()
@@ -129,7 +133,7 @@ def run_case(row: dict, read_only: bool) -> dict:
                 ToolMessage(tool_text, tool_call_id="e6")]
     counter = Requests()
     t1 = time.perf_counter()
-    out = asyncio.run(build_supervisor().ainvoke({**values, "messages": messages}, {"callbacks": [counter]}))
+    out = LOOP.run_until_complete(build_supervisor().ainvoke({**values, "messages": messages}, {"callbacks": [counter]}))
     case["seconds_write"] = round(time.perf_counter() - t1, 2)
     case["summary"] = out["messages"][-1].text
     case["writer"] = counter.by_model

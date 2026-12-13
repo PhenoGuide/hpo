@@ -120,7 +120,7 @@ def test_permanent_error_is_not_retried(env, fake_models, monkeypatch):
 
 
 def test_figures_and_rechunk(env, fake_models):
-    """GeneReviews chapter: figure chunks get description in embed_text and an image vector; rechunk adds
+    """GeneReviews chapter: figure chunks get the description in embed_text; rechunk adds
     another strategy reusing the sections. SCA20 is out of scope, so its codes are patched in."""
     chapter = rel(env.copy_tree("genereviews") / "docs/gene_NBK1116/sca20.nxml")
     import kb.ingest.sources.genereviews as gr
@@ -132,9 +132,9 @@ def test_figures_and_rechunk(env, fake_models):
     assert doc["status"] == "ACTIVE"
     chunks = chunks_of(doc["doc_id"])
     figs = [c for c in chunks if c["kind"] == "figure"]
-    assert len(figs) == 2 and fake_models["describe"] == 1 and fake_models["image"] == 1
+    assert len(figs) == 2 and fake_models["describe"] == 1
     with_image = [c for c in figs if c["figure_path"]]
-    assert len(with_image) == 1 and with_image[0]["image_embedding"] is not None
+    assert len(with_image) == 1
     assert "Figure description: A test description." in with_image[0]["embed_text"]
     assert "test description" not in with_image[0]["display_text"]
 
@@ -155,7 +155,7 @@ def test_figures_and_rechunk(env, fake_models):
 
 
 def test_figure_cache(monkeypatch):
-    """describe/image_vector call the model once per image, then read the cache. Own image, own cleanup."""
+    """describe calls the model once per image, then reads the cache. Own image, own cleanup."""
     from kb.ingest.fetch import sha256
 
     path = REPO_ROOT / "data/uploads" / f"TEST_{uuid.uuid4().hex}.png"
@@ -163,17 +163,14 @@ def test_figure_cache(monkeypatch):
     Image.new("RGB", (8, 8), (uuid.uuid4().int % 255, 1, 2)).save(path)
     calls = []
     monkeypatch.setattr(figures, "describe_image", lambda *a, **k: calls.append("d") or "desc")
-    monkeypatch.setattr(figures, "embed_image", lambda *a, **k: calls.append("e") or [0.5] * 2048)
     try:
         with connect() as conn:
             for _ in range(2):
                 assert figures.describe(conn, rel(path)) == "desc"
-                assert figures.image_vector(conn, rel(path)) == [0.5] * 2048
-        assert calls == ["d", "e"]
+        assert calls == ["d"]
     finally:
         with connect() as conn:
             conn.execute("DELETE FROM figure_description WHERE image_sha256 = %s", (sha256(path),))
-            conn.execute("DELETE FROM figure_embedding WHERE image_sha256 = %s", (sha256(path),))
         path.unlink()
 
 

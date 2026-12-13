@@ -5,6 +5,7 @@ import pytest
 from core.db import connect
 
 os.environ["LANGFUSE_TRACING_ENABLED"] = "false"  # tests must not send traces to Langfuse
+os.environ["LLM_BASE_URL"] = "http://127.0.0.1:9/v1"  # tests must never reach a real (paid) model
 
 
 def vec(i: int, n: int = 1024) -> list[float]:
@@ -32,17 +33,17 @@ class Rows:
         return doc_id
 
     def chunk(self, doc_id, text, *, v=0, active=True, strategy="s400_ctx", role="leaf", parent=None,
-              image=False, embedded=True) -> int:
+              embedded=True) -> int:
         section = self.conn.execute("SELECT section_id FROM section WHERE doc_id = %s", (doc_id,)).fetchone()[0]
         ord_ = self.conn.execute("SELECT count(*) FROM chunk WHERE doc_id = %s", (doc_id,)).fetchone()[0]
         disease_ids = self.conn.execute("SELECT disease_ids FROM document WHERE doc_id = %s", (doc_id,)).fetchone()[0]
         return self.conn.execute(
             """INSERT INTO chunk (doc_id, section_id, strategy, ord, kind, role, parent_id, display_text, embed_text,
-                                  tsv, embedding, image_embedding, disease_ids, is_active)
-               VALUES (%s, %s, %s, %s, 'text', %s, %s, %s, %s, to_tsvector('english', %s), %s::vector, %s::halfvec,
-                       %s, %s) RETURNING chunk_id""",
+                                  tsv, embedding, disease_ids, is_active)
+               VALUES (%s, %s, %s, %s, 'text', %s, %s, %s, %s, to_tsvector('english', %s), %s::vector, %s, %s)
+               RETURNING chunk_id""",
             (doc_id, section, strategy, ord_, role, parent, text, text if embedded else None, text,
-             str(vec(v)) if embedded else None, str(vec(0, 2048)) if image else None, disease_ids, active)
+             str(vec(v)) if embedded else None, disease_ids, active)
         ).fetchone()[0]
 
 

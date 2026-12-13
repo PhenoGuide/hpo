@@ -1,11 +1,11 @@
-"""Shared retrieval engine: legs (dense, trigram, fulltext, visual) -> RRF -> prior -> require_leg -> optional
-ColBERT rerank.
+"""Shared retrieval engine: legs (dense, trigram, fulltext) -> RRF -> prior -> require_leg -> optional rerank.
 
 A Corpus says WHERE to search (tables, columns, the unit results are grouped by, mandatory filter).
-A profile in profiles.toml says HOW (legs, depths, weights, prior weights, rerank).
+A profile in profiles.toml says HOW (legs, depths, weights, prior weights, rerank of the top N).
 The engine never drops a result: each Candidate carries the absolute scores (dense cosine, trigram
-similarity, ColBERT) from which the caller decides what counts as "no match".
-Design: docs/retrieval-plan.md; fulltext, visual, require_leg: docs/evidence-impl-plan.md task 1.
+similarity, reranker relevance) from which the caller decides what counts as "no match".
+Design: docs/retrieval-plan.md; fulltext, require_leg: docs/evidence-impl-plan.md task 1; the reranker
+(qwen3-reranker, replacing ColBERT; the visual leg removed): T144, docs/models-plan.md §4.
 """
 
 import contextlib
@@ -19,7 +19,7 @@ from typing import Callable
 from langfuse import get_client, observe
 
 from core.db import connect
-from core.embedding import colbert, embed_texts, embed_visual_query, maxsim
+from core.embedding import embed_texts, rerank
 from core.text import norm
 
 PROFILES = tomllib.loads(Path(__file__).with_name("profiles.toml").read_text())
@@ -38,12 +38,11 @@ class Corpus:
     embedding: str | None = None        # vector column (dense leg)
     norm: str | None = None             # normalized-text column (trigram leg)
     tsv: str | None = None              # tsvector column (fulltext leg)
-    image_embedding: str | None = None  # halfvec column (visual leg)
     where: str = "TRUE"  # mandatory filter; may reference %(name)s params given to retrieve()
     prior_labels: Callable | None = None  # (conn, keys) -> {key: set of labels}; the profile weights labels
 
 
-LEG_COLUMN = {"dense": "embedding", "trigram": "norm", "fulltext": "tsv", "visual": "image_embedding"}
+LEG_COLUMN = {"dense": "embedding", "trigram": "norm", "fulltext": "tsv"}
 
 
 @dataclass
@@ -75,8 +74,10 @@ def load_profile(name: str) -> dict:
         raise ValueError(f"profile {name}: unknown or no legs {unknown}")
     if "require_leg" in profile and profile["require_leg"] not in profile["legs"]:
         raise ValueError(f"profile {name}: require_leg {profile['require_leg']!r} is not one of its legs")
-    if profile.get("rerank", {}).get("method", "colbert") != "colbert":
-        raise ValueError(f"profile {name}: only colbert rerank exists")
+    if "rerank" in profile:
+        top = profile["rerank"].get("top")
+        if set(profile["rerank"]) != {"top"} or type(top) is not int or top < 1:
+            raise ValueError(f"profile {name}: rerank takes only top, a positive integer")
     return profile
 
 
@@ -135,22 +136,7 @@ def _fulltext(cur, corpus: Corpus, query: str, leg: dict, params: dict, query_ve
     ).fetchall()
 
 
-def _visual(cur, corpus: Corpus, query: str, leg: dict, params: dict, query_vector=None):
-    """The query embedded by the multimodal model against figure images (T72); never uses query_vector."""
-    from kb.ingest.config import INGEST
-
-    qimg = embed_visual_query(query, model=INGEST["visual_model"], instruction=INGEST["visual_query_instruction"],
-                              timeout=INGEST["visual_timeout"])
-    _hnsw_settings(cur, leg)
-    col = corpus.image_embedding
-    return cur.execute(
-        f"SELECT {corpus.key}, {corpus.text}, 1 - ({col} <=> %(qimg)s::halfvec) FROM {corpus.source} "
-        f"WHERE ({corpus.where}) AND {col} IS NOT NULL ORDER BY {col} <=> %(qimg)s::halfvec LIMIT %(depth)s",
-        {**params, "qimg": str(qimg), "depth": leg["depth"]},
-    ).fetchall()
-
-
-LEG_FUNCTIONS = {"dense": _dense, "trigram": _trigram, "fulltext": _fulltext, "visual": _visual}
+LEG_FUNCTIONS = {"dense": _dense, "trigram": _trigram, "fulltext": _fulltext}
 
 
 def fuse(per_leg: dict[str, dict[str, Hit]], profile: dict, labels: dict[str, set[str]]) -> list[Candidate]:
@@ -190,16 +176,15 @@ def retrieve(corpus: Corpus, query: str, profile_name: str, k: int = 20, params:
     ranked = fuse(per_leg, profile, labels)
     if required := profile.get("require_leg"):   # e.g. keep only candidates the fulltext leg also found (T81)
         ranked = [x for x in ranked if required in x.legs]
-    if rerank := profile.get("rerank"):
-        t0 = time.perf_counter()
-        head = ranked[:rerank["top"]]
+    if "rerank" in profile:
+        t0, top = time.perf_counter(), profile["rerank"]["top"]
+        head = ranked[:top]
         texts = list(dict.fromkeys(h.text for c in head for h in c.legs.values()))
-        if texts:
-            q, *vectors = colbert([query, *texts])
-            score = {t: maxsim(q, v) for t, v in zip(texts, vectors)}
+        if texts:   # one request: every distinct text the legs matched; a candidate keeps its best text's score
+            score = dict(zip(texts, rerank(query, texts, timeout=PROFILES["rerank_timeout_s"])))
             for c in head:
                 c.rerank = max(score[h.text] for h in c.legs.values())
-            ranked = sorted(head, key=lambda c: (-c.rerank, c.key)) + ranked[rerank["top"]:]
+            ranked = sorted(head, key=lambda c: (-c.rerank, c.key)) + ranked[top:]
         timings["rerank"] = round(time.perf_counter() - t0, 3)
 
     result = ranked[:k]

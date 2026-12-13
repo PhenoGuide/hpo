@@ -31,8 +31,10 @@ HPO_NAMES = Corpus(
 )
 
 
-def search_hpo(text: str, k: int = 20, profile: str | None = None) -> list[dict]:
-    candidates = retrieve(HPO_NAMES, text, profile or PROFILES["hpo_default"], k=k)
+def search_hpo(text: str, k: int = 20, profile: str | None = None,
+               query_vector: list[float] | None = None) -> list[dict]:
+    """`query_vector`: the embedding of `text` when the caller already has it (E1 embeds every query once)."""
+    candidates = retrieve(HPO_NAMES, text, profile or PROFILES["hpo_default"], k=k, query_vector=query_vector)
     with connect() as conn:
         labels = dict(conn.execute(
             """SELECT t.hpo_id, json_build_object('en', t.label_en, 'vi', (

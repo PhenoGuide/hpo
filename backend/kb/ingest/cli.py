@@ -91,9 +91,9 @@ def status() -> None:
         print("documents (source, status, n):")
         for r in conn.execute("SELECT source, status, count(*) FROM document GROUP BY 1, 2 ORDER BY 1, 2"):
             print("  ", *r)
-        print("chunks (source, strategy, kind, n, with vector, with image vector, active):")
+        print("chunks (source, strategy, kind, n, with vector, active):")
         for r in conn.execute("""SELECT d.source, c.strategy, c.kind, count(*), count(c.embedding),
-                                        count(c.image_embedding), count(*) FILTER (WHERE c.is_active)
+                                        count(*) FILTER (WHERE c.is_active)
                                  FROM chunk c JOIN document d USING (doc_id) GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"""):
             print("  ", *r)
         print("jobs (state, n):")

@@ -1,5 +1,6 @@
 """E5: which configuration of find_passages finds passages proving "disease D has phenotype P"
-(docs/evidence-plan.md §8, docs/ingestion-plan.md §11, criteria T83). Only Qwen (judge) and embeddings are called.
+(docs/evidence-plan.md §8, docs/ingestion-plan.md §11, criteria T83). Only the judge (`judge_model` in config.toml)
+and embeddings are called.
 
     python -m evals.e5.run --split dev                 # build missing chunks, search, judge, choose (staged), Langfuse
     python -m evals.e5.run --split test                # the configuration now in chunking.toml / profiles.toml only
@@ -194,16 +195,6 @@ def staged_dev(rows: list[dict], record: dict, run_config) -> dict:
         current["query_kinds"], chosen = ["label", "exact_syn"], syn
     log.append(f"(3) [label, exact_syn] − [label] hit@5 {fmt(d)} -> {current['query_kinds']}")
 
-    if profile == "doc_rrf_lexical":
-        for variant in ("doc_rrf_lexical_visual", "doc_rrf_lexical_colbert"):
-            other = get({**current, "profile": variant})
-            d = diff(chosen, other, rows, "hit@5")
-            if d[1] > 0:
-                current["profile"], chosen = variant, other
-            log.append(f"(4) {variant} − {current['profile'] if current['profile'] != variant else 'previous'} "
-                       f"hit@5 {fmt(d)} -> {current['profile']}")
-    else:
-        log.append("(4) skipped: the visual and rerank profiles are built on doc_rrf_lexical")
     return {"choice": current, "log": log}
 
 

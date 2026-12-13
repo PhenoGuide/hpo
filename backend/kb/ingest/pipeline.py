@@ -160,9 +160,8 @@ def figure_step(conn, w: Work) -> None:
 def chunk(conn, w: Work) -> None:
     names = dict(conn.execute("SELECT disease_id, coalesce(name, disease_id) FROM disease WHERE disease_id = ANY(%s)",
                               (w.disease_ids[:3],)).fetchall())
-    descriptions = {path: data[0] for path, data in w.figure_data.items()}
     w.chunks = chunking.chunk_document(w.parsed, CHUNKING[w.job.strategy],
-                                       [names.get(d, d) for d in w.disease_ids[:3]], descriptions)
+                                       [names.get(d, d) for d in w.disease_ids[:3]], w.figure_data)
 
 
 def embed(conn, w: Work) -> None:
@@ -178,7 +177,6 @@ def write(conn, w: Work) -> str:
     """One transaction; returns the document status after the write."""
     job = w.job
     model = os.environ["EMBEDDING_MODEL"]
-    visual = INGEST["visual_model"]
     ts_config = "english" if w.language == "en" else "simple"
     with conn.transaction():
         if job.kind == "ingest":
@@ -194,20 +192,17 @@ def write(conn, w: Work) -> str:
             section_ids = [by_ord[i] for i in range(len(w.parsed.sections))]
         chunk_ids: dict[int, int] = {}
         for c in w.chunks:
-            image = w.figure_data.get(c.figure_path, (None, None))[1] if c.figure_path else None
             vector = w.vectors.get(c.ord)
             chunk_ids[c.ord] = conn.execute(
                 """INSERT INTO chunk (doc_id, section_id, strategy, ord, kind, role, parent_id, display_text, embed_text,
-                                      figure_path, tsv, embedding, embedding_model, image_embedding, image_model,
-                                      disease_ids, is_active)
+                                      figure_path, tsv, embedding, embedding_model, disease_ids, is_active)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                            CASE WHEN %s::text IS NULL THEN NULL ELSE to_tsvector(%s::regconfig, %s) END,
-                           %s::vector, %s, %s::halfvec, %s, %s, %s) RETURNING chunk_id""",
+                           %s::vector, %s, %s, %s) RETURNING chunk_id""",
                 (job.doc_id, section_ids[c.section], job.strategy, c.ord, c.kind, c.role,
                  chunk_ids.get(c.parent_ord), c.display_text, c.embed_text, c.figure_path,
                  c.embed_text, ts_config, c.embed_text,
                  str(vector) if vector else None, model if vector else None,
-                 str(image) if image else None, visual if image else None,
                  w.disease_ids, status == "ACTIVE")).fetchone()[0]
         if job.kind == "ingest":
             conn.execute("UPDATE document SET status = %s, disease_ids = %s WHERE doc_id = %s",
